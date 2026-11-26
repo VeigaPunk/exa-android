@@ -1,18 +1,26 @@
 package com.exaapk.app.data.settings
 
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import com.exaapk.app.core.AppSettings
 import com.exaapk.app.core.SearchMode
 import com.exaapk.app.core.ThemeMode
 import java.io.File
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -70,5 +78,28 @@ class SettingsRepositoryImplTest {
         }
 
         assertEquals(AppSettings(ThemeMode.SYSTEM, SearchMode.PRO), open().settings.value)
+    }
+
+    @Test
+    fun aFailedReadFallsBackToDefaultsAndLaterChangesStillArrive() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO).also { scopes += it }
+        val disk = PreferenceDataStoreFactory.create(scope = scope, produceFile = ::file)
+        // Both the synchronous first read and the collection behind `settings` fail once.
+        val failuresLeft = AtomicInteger(2)
+        val flaky = object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = flow {
+                if (failuresLeft.getAndDecrement() > 0) throw IOException("read failed")
+                emitAll(disk.data)
+            }
+
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences) = disk.updateData(transform)
+        }
+
+        val repository = SettingsRepositoryImpl(flaky, scope)
+        assertEquals(AppSettings(), repository.settings.value)
+
+        repository.update { it.copy(theme = ThemeMode.DARK) }
+        val next = withTimeout(5_000) { repository.settings.first { it.theme == ThemeMode.DARK } }
+        assertEquals(AppSettings(ThemeMode.DARK, SearchMode.SEARCH), next)
     }
 }

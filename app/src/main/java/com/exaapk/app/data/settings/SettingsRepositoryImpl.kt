@@ -16,11 +16,12 @@ import com.exaapk.app.core.ThemeMode
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -43,8 +44,17 @@ class SettingsRepositoryImpl internal constructor(
         appScope,
     )
 
+    /**
+     * A failed read shows the defaults and is retried after [READ_RETRY_DELAY_MS], so one I/O
+     * error does not end the flow: later writes and reads still reach [settings].
+     */
     private val values = store.data
-        .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
+        .retryWhen { cause, _ ->
+            if (cause !is IOException) return@retryWhen false
+            emit(emptyPreferences())
+            delay(READ_RETRY_DELAY_MS)
+            true
+        }
         .map { it.toSettings() }
 
     override val settings: StateFlow<AppSettings> = values.stateIn(
@@ -75,6 +85,7 @@ class SettingsRepositoryImpl internal constructor(
     internal companion object {
         const val FILE_NAME = "settings"
         const val INITIAL_READ_TIMEOUT_MS = 300L
+        const val READ_RETRY_DELAY_MS = 1_000L
         val THEME = stringPreferencesKey("theme")
         val DEFAULT_MODE = stringPreferencesKey("default_mode")
     }
