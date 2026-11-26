@@ -5,6 +5,7 @@ import com.exaapk.app.core.ExaException
 import com.exaapk.app.data.exa.LONG_CALL_READ_TIMEOUT
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -209,10 +210,13 @@ internal class McpClient(
         onProgress: ((String) -> Unit)?,
     ): JsonObject {
         val id = ids.incrementAndGet()
+        val awaitingReply = AtomicBoolean(false)
         val reply = try {
-            post(client, session.token, session.id, session.protocolVersion, rpc(id, method, params), id, onProgress)
+            post(client, session.token, session.id, session.protocolVersion, rpc(id, method, params), id, onProgress, awaitingReply)
         } catch (e: CancellationException) {
-            notifyCancelled(session, id)
+            // Only a request that went out and is still unanswered: not one cancelled before it was
+            // sent, nor one whose reply was read just as the caller stopped.
+            if (awaitingReply.get()) notifyCancelled(session, id)
             throw e
         }
         return resultOf(reply.message)
@@ -266,6 +270,7 @@ internal class McpClient(
         body: JsonObject,
         expectId: Long?,
         onProgress: ((String) -> Unit)?,
+        awaitingReply: AtomicBoolean? = null,
     ): Reply {
         val request = Request.Builder()
             .url(endpoint)
@@ -278,15 +283,19 @@ internal class McpClient(
             }
             .build()
         return try {
-            client.newCall(request).executeCancellable { response -> read(response, sessionId, expectId, onProgress) }
+            client.newCall(request).executeCancellable(awaitingReply) { response -> read(response, sessionId, expectId, onProgress) }
         } catch (e: IOException) {
             currentCoroutineContext().ensureActive()
             throw McpErrors.network(e)
         }
     }
 
-    /** Runs the blocking call on IO; cancelling the caller cancels the call, which unblocks any read. */
-    private suspend fun <T> Call.executeCancellable(read: (Response) -> T): T = coroutineScope {
+    /**
+     * Runs the blocking call on IO; cancelling the caller cancels the call, which unblocks any read.
+     * [awaitingReply] is set once the call executes and cleared when its response has been read or
+     * the call failed on its own, so it stays set only for a call that our cancellation cut short.
+     */
+    private suspend fun <T> Call.executeCancellable(awaitingReply: AtomicBoolean?, read: (Response) -> T): T = coroutineScope {
         val call = this@executeCancellable
         val canceller = launch(start = CoroutineStart.UNDISPATCHED) {
             try {
@@ -296,7 +305,15 @@ internal class McpClient(
             }
         }
         try {
-            withContext(Dispatchers.IO) { call.execute().use(read) }
+            withContext(Dispatchers.IO) {
+                awaitingReply?.set(true)
+                try {
+                    call.execute().use(read).also { awaitingReply?.set(false) }
+                } catch (e: Throwable) {
+                    if (!call.isCanceled()) awaitingReply?.set(false)
+                    throw e
+                }
+            }
         } finally {
             canceller.cancel()
         }
