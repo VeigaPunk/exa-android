@@ -145,8 +145,7 @@ class ApiExaBackendTest {
     }
 
     @Test
-    fun unauthorizedTwiceFailsAfterOneForcedRefresh() = runTest {
-        server.enqueue(errorResponse(401, invalidKeyBody))
+    fun unauthorizedWithAnUnchangedKeyFailsWithoutResending() = runTest {
         server.enqueue(errorResponse(401, invalidKeyBody))
 
         backend().ask(askRequest()).test {
@@ -154,6 +153,22 @@ class ApiExaBackendTest {
             val failure = awaitError() as ExaException
             assertEquals(ExaException.Kind.UNAUTHORIZED, failure.kind)
             assertEquals("Your Exa API key was rejected. Check it in Settings.", failure.message)
+        }
+
+        assertEquals(listOf(false, true), auth.calls)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun unauthorizedTwiceFailsAfterOneRetryWithAChangedKey() = runTest {
+        auth.refreshed = Credential.ApiKey("refreshed-key")
+        server.enqueue(errorResponse(401, invalidKeyBody))
+        server.enqueue(errorResponse(401, invalidKeyBody))
+
+        backend().ask(askRequest()).test {
+            assertEquals(AnswerEvent.Status("Searching the web"), awaitItem())
+            val failure = awaitError() as ExaException
+            assertEquals(ExaException.Kind.UNAUTHORIZED, failure.kind)
         }
 
         assertEquals(listOf(false, true), auth.calls)
