@@ -1,5 +1,9 @@
 package com.exaapk.app.ui.thread
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.exaapk.app.core.ExaException
@@ -29,14 +33,19 @@ internal sealed interface ThreadLoad {
 /**
  * Screen state for one thread. Asking, retrying and deleting run in the application scope so
  * they finish even if the user leaves the screen mid-tap; the answers themselves stream in the
- * engine.
+ * engine. The ask field's draft lives here, in [savedState], so it survives process death too.
  */
 internal class ThreadViewModel(
     private val threadId: String,
     private val threads: ThreadRepository,
     private val engine: ThreadEngine,
     private val appScope: CoroutineScope,
+    private val savedState: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
+
+    /** The follow-up field's text. Compose state so the text field never lags behind the keyboard. */
+    var draft by mutableStateOf(savedState.get<String>(DRAFT_KEY).orEmpty())
+        private set
 
     val thread: StateFlow<ThreadLoad> = threads.thread(threadId)
         .map { if (it == null) ThreadLoad.Missing else ThreadLoad.Loaded(it) }
@@ -47,9 +56,25 @@ internal class ThreadViewModel(
     /** One-off messages for the snackbar (failures that have no place in the thread itself). */
     val messages: Flow<String> = messageChannel.receiveAsFlow()
 
+    fun onDraftChange(value: String) {
+        draft = value
+        savedState[DRAFT_KEY] = value
+    }
+
+    /** Sends the field's text. The field clears right away and gets the text back if the ask fails. */
+    fun submitDraft(mode: SearchMode, focus: Focus) {
+        val question = draft
+        if (question.isBlank()) return
+        onDraftChange("")
+        ask(question, mode, focus)
+    }
+
+    /** Asks [query] in this thread; if it cannot start, it comes back to an empty field. */
     fun ask(query: String, mode: SearchMode, focus: Focus) {
         if (query.isBlank()) return
-        launchReporting { engine.ask(threadId, query, mode, focus) }
+        launchReporting(onFailure = { if (draft.isBlank()) onDraftChange(query.trim()) }) {
+            engine.ask(threadId, query, mode, focus)
+        }
     }
 
     fun retry(turnId: String) = launchReporting { engine.retry(threadId, turnId) }
@@ -65,15 +90,17 @@ internal class ThreadViewModel(
         messageChannel.trySend(message)
     }
 
-    private fun launchReporting(block: suspend () -> Unit) {
+    private fun launchReporting(onFailure: () -> Unit = {}, block: suspend () -> Unit) {
         appScope.launch {
             try {
                 block()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ExaException) {
+                onFailure()
                 messageChannel.trySend(e.message ?: GENERIC_ERROR)
             } catch (_: Exception) {
+                onFailure()
                 messageChannel.trySend(GENERIC_ERROR)
             }
         }
@@ -81,5 +108,6 @@ internal class ThreadViewModel(
 
     private companion object {
         const val GENERIC_ERROR = "Something went wrong."
+        const val DRAFT_KEY = "draft"
     }
 }

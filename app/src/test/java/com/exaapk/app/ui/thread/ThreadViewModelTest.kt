@@ -1,11 +1,16 @@
 package com.exaapk.app.ui.thread
 
+import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.exaapk.app.core.ExaException
 import com.exaapk.app.core.Focus
 import com.exaapk.app.core.SearchMode
+import com.exaapk.app.ui.home.AskCall
 import com.exaapk.app.ui.home.FakeEngine
 import com.exaapk.app.ui.home.FakeThreads
 import com.exaapk.app.ui.home.MainDispatcherRule
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -24,5 +29,43 @@ class ThreadViewModelTest {
             vm.ask("Why is the sky blue?", SearchMode.SEARCH, Focus.WEB)
             assertEquals("Something went wrong.", awaitItem())
         }
+    }
+
+    @Test
+    fun failedFollowUpComesBackToTheFieldWithTheError() = runTest {
+        val engine = FakeEngine { throw ExaException(ExaException.Kind.OUT_OF_CREDITS, "You're out of Exa credits.") }
+        val vm = ThreadViewModel("thread-1", FakeThreads(), engine, this)
+        vm.onDraftChange("And in Porto?")
+
+        vm.messages.test {
+            vm.submitDraft(SearchMode.PRO, Focus.WEB)
+            assertEquals("", vm.draft)
+            assertEquals("You're out of Exa credits.", awaitItem())
+        }
+        assertEquals("And in Porto?", vm.draft)
+        assertEquals(listOf(AskCall("thread-1", "And in Porto?", SearchMode.PRO, Focus.WEB)), engine.asks)
+    }
+
+    @Test
+    fun failedAskDoesNotOverwriteTextTypedSince() = runTest {
+        val engine = FakeEngine { error("database closed") }
+        val vm = ThreadViewModel("thread-1", FakeThreads(), engine, this)
+        vm.onDraftChange("First question")
+
+        vm.messages.test {
+            vm.submitDraft(SearchMode.SEARCH, Focus.WEB)
+            vm.onDraftChange("Second question")
+            assertEquals("Something went wrong.", awaitItem())
+        }
+        assertEquals("Second question", vm.draft)
+    }
+
+    @Test
+    fun draftIsRestoredFromSavedState() {
+        val saved = SavedStateHandle()
+        ThreadViewModel("thread-1", FakeThreads(), FakeEngine(), CoroutineScope(Job()), saved).onDraftChange("Half a question")
+
+        val restored = ThreadViewModel("thread-1", FakeThreads(), FakeEngine(), CoroutineScope(Job()), saved)
+        assertEquals("Half a question", restored.draft)
     }
 }
