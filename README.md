@@ -1,0 +1,271 @@
+# Exa for Android (unofficial)
+
+> [!IMPORTANT]
+> ## [Download the APK: exa-debug.apk](https://github.com/VeigaPunk/exa-android/releases/latest/download/exa-debug.apk)
+>
+> Always the latest release. Needs Android 8.0 or newer. Open the downloaded file and
+> allow "install unknown apps" for your browser or file manager when Android asks.
+> Older versions and release notes: [all releases](https://github.com/VeigaPunk/exa-android/releases).
+
+An Android prototype that works and looks like the Perplexity Android app, with
+[Exa](https://exa.ai) as its only search and answer provider. You sign in with your
+own Exa account or Exa API key; the app talks to Exa directly and has no server of
+its own.
+
+<p>
+  <img src="docs/screenshots/sign-in.png" alt="Sign-in screen" width="19%">
+  <img src="docs/screenshots/home-dark.png" alt="Home, dark theme" width="19%">
+  <img src="docs/screenshots/thread.png" alt="Answer thread with sources" width="19%">
+  <img src="docs/screenshots/thread-related.png" alt="Answer actions and related questions" width="19%">
+  <img src="docs/screenshots/discover-dark.png" alt="Discover feed, dark theme" width="19%">
+</p>
+
+This is an independent project. It is not affiliated with, endorsed by or supported
+by Exa or Perplexity; their names are used only to say what the app connects to and
+what it resembles. The APK is debug-signed and debuggable: fine for sideloading, not
+a Play Store build.
+
+- Package / applicationId: `com.exaapk.app`, app label **Exa (unofficial)**.
+- Kotlin + Jetpack Compose (Material 3), single activity, Navigation Compose,
+  manual DI through `AppContainer`. minSdk 26, targetSdk 36, compileSdk 36, JDK 21.
+
+## Signing in
+
+The sign-in screen offers two routes:
+
+| Route | Button | Credential | Requests go to | Answer pipeline |
+| --- | --- | --- | --- | --- |
+| Exa account (OAuth) | "Continue with Google", "Continue with email" | OAuth access token (scope `mcp:tools`), authorization code + PKCE | `https://mcp.exa.ai/mcp` (MCP over streamable HTTP, `Authorization: Bearer`) | `web_search_exa` for early sources, `agent_run` for the written answer |
+| API key | "Use an Exa API key" | Exa API key | `https://api.exa.ai` (`x-api-key`) | `POST /answer` streamed over SSE; `POST /search` for Discover |
+
+Both OAuth buttons open Exa's authorization page (`auth.exa.ai`) in a Chrome
+Custom Tab, where the user continues with Google or email (it also creates
+accounts). A WebView is never used: Google blocks OAuth inside WebViews. The
+redirect `com.exaapk.app:/oauth2redirect` is received by
+`data/auth/OAuthRedirectActivity`. `RoutingBackend` sends each request to the API
+or MCP backend according to the stored credential.
+
+## Build and install
+
+```sh
+export ANDROID_HOME=$HOME/Android/Sdk      # platform android-36, build-tools 36.0.0
+./gradlew :app:assembleDebug               # → app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:testDebugUnitTest           # JVM unit tests
+./gradlew :app:lintDebug                   # Android lint; errors fail the build
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+`local.properties` is git-ignored; use the `ANDROID_HOME` environment variable.
+`gradle.properties` keeps each build small (2.5 GB heap, in-process Kotlin compiler,
+2-minute daemon idle timeout) so several worktrees can build at once.
+
+Toolchain: Gradle 9.6.1 (wrapper), AGP 9.5.2 with built-in Kotlin, Kotlin 2.4.21.
+
+### Releases
+
+Prebuilt debug-signed APKs are on the
+[releases page](https://github.com/VeigaPunk/exa-android/releases). Every release
+carries its APK under the same asset name, `exa-debug.apk`, so the download link at
+the top of this file always resolves to the latest one. To cut a release:
+
+1. Bump `versionCode` and `versionName` in `app/build.gradle.kts` (the MCP client
+   version and the Settings version row both read them).
+2. `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`.
+3. Check that `apksigner verify --print-certs` shows the same certificate SHA-256 as
+   the previous release's APK; a different debug keystore blocks installing over it.
+4. Commit, push, then copy the APK to `exa-debug.apk` and run
+   `gh release create v<versionName> exa-debug.apk --target main`.
+
+### Why some libraries are not the newest release
+
+compileSdk is held at 36 on purpose (android-37 is not installed on the build host).
+These newer releases declare `minCompileSdk=37` in their AAR metadata and fail
+`checkDebugAarMetadata` against android-36, so the catalog pins the newest release
+that still builds against 36:
+
+| Library | Pinned | First release that needs compileSdk 37 |
+| --- | --- | --- |
+| Compose BOM | 2026.06.01 (Compose 1.11.4, Material 3 1.4.0) | 2026.08.00 (Compose 1.12.0) |
+| navigation-compose | 2.9.8 | 2.10.0 |
+| androidx.core | 1.18.0 | 1.19.x |
+| lifecycle (compose) | 2.10.0 | 2.11.0 |
+| OkHttp / okhttp-sse / mockwebserver3 | 5.4.0 | 5.5.0 |
+| Coil 3 | 3.5.0 | 3.6.x |
+| multiplatform-markdown-renderer | 0.41.0 | 0.42.0 |
+
+Moving to the newest releases is one deliberate step: install `platforms;android-37.x`,
+set `compileSdk = 37` in `app/build.gradle.kts` (targetSdk can stay 36), and bump
+the versions above in `gradle/libs.versions.toml`.
+
+## Fixture build
+
+There is no Exa credential on the build host, so a separate `fixture` build type
+exercises the real app against deterministic, spec-shaped Exa responses.
+`./gradlew :app:assembleFixture` produces `app/build/outputs/apk/fixture/app-fixture.apk`
+with the same `applicationId` and debug signing as the debug APK, so installing it
+replaces the debug install rather than adding a second app.
+
+What the variant changes:
+
+- `app/src/fixture/java/com/exaapk/app/BuildHooks.kt` installs an OkHttp interceptor
+  that rewrites requests by host, preserving method, headers, query and body:
+  `api.exa.ai` → `http://10.0.2.2:8787/api`, `mcp.exa.ai` → `…/mcp-host`,
+  `auth.exa.ai` → `…/auth`. `10.0.2.2` is the emulator's alias for the host machine.
+  Every other host passes through untouched.
+- `app/src/fixture/AndroidManifest.xml` sets `android:usesCleartextTraffic="true"`
+  (the fixture server is plain HTTP on the host loopback).
+
+The `debug` build (and a release build) contains neither the interceptor nor the
+cleartext flag: `app/src/debug` and `app/src/release` provide a no-op
+`BuildHooks.configure`.
+
+Start the fixture server on the host (Bun, no dependencies):
+
+```sh
+bun tools/fixture-server/server.ts              # binds 0.0.0.0:8787; public base http://10.0.2.2:8787
+bun tools/fixture-server/server.ts --port 8899 --public-base http://10.0.2.2:8899
+bun tools/fixture-server/server.ts --access-ttl 65   # short-lived tokens, to watch a refresh
+```
+
+`--port` defaults to 8787, `--public-base` to `http://10.0.2.2:8787` (the
+absolute host used in browser and OAuth URLs), and `--access-ttl` to 3600
+seconds.
+
+Every `/api` route requires the API key `fixture-key` (`x-api-key` or
+`Authorization: Bearer`), so the "Use an Exa API key" sign-in accepts it. A wrong or
+missing key returns `401 INVALID_API_KEY` on any method. The app's credit-free key
+check is `GET /api/websets/v0/teams/me`, which returns a fixture team for
+`fixture-key` and the usual 401 otherwise. `/api/answer` scenarios are selected by
+text in the query:
+
+| Query contains | Behaviour |
+| --- | --- |
+| `fixture:error` | a few deltas, then an in-stream `ERROR` chunk (500, "Upstream model failed") |
+| `fixture:429` | HTTP 429 `RATE_LIMITED` |
+| `fixture:402` | HTTP 402 `OUT_OF_CREDITS` |
+| `fixture:slow` | 300 ms between deltas, for testing Stop |
+| `fixture:short` | a one-sentence answer with 2 citations and no markers |
+
+`POST /answer` with `"stream": true` replays a long Markdown answer (headings, list,
+table, fenced code, inline citations) as OpenAI-style delta chunks with 25–40 ms
+gaps, then a citations chunk with 8 sources, then a cost chunk. Sending
+`"model": "exa-research"` delays the first chunk by 4 s. Without `stream`, a request
+with `outputSchema` returns `answer.questions`, and one without returns the full
+answer string plus citations. `POST /search` returns 20 news-like results whose
+content changes with the query topic. `GET` and unknown `/api` paths return the
+`{"requestId","error","tag"}` envelope with 404.
+
+### Exa account (OAuth + MCP)
+
+The fixture also stands in for `auth.exa.ai` and `mcp.exa.ai`:
+
+- `GET /auth/.well-known/oauth-authorization-server` returns metadata whose
+  endpoints are absolute `<public-base>/auth/...` URLs. The app does not inspect
+  `issuer` and accepts these non-https endpoints, so it needs no change.
+- `POST /auth/api/oauth/register` returns a `client_id` like `mcp_fx…`. Any id
+  with that prefix is accepted again after a server restart (the app caches its
+  client id).
+- `GET /auth/oauth/authorize` validates the client, redirect URI,
+  `response_type=code`, `state` and an S256 `code_challenge`, then redirects to a
+  small mobile-friendly **Exa Login (fixture)** page. Its "Continue with Google"
+  link opens `com.exaapk.app:/oauth2redirect?code=…&state=…`; "Deny" returns
+  `access_denied`. No real Google sign-in or Android account is involved.
+- `POST /auth/api/oauth/token` validates the one-time code, redirect URI, client
+  id and PKCE verifier (`S256`), and returns a JWT-shaped access token whose
+  payload carries `Ada Fixture` / `ada@example.com`. `refresh_token` rotates the
+  refresh token; reusing the old one fails with `invalid_grant`.
+  `POST /auth/api/oauth/revoke` accepts any token. An unknown client gets a 200
+  error page, which makes the app register a new client and retry.
+- `POST /mcp-host/mcp` speaks MCP over SSE (`event: message` / `data:`). It
+  requires `Authorization: Bearer <a current fixture access token>`; anything
+  else is a 401 with `WWW-Authenticate`. It implements `initialize`,
+  `notifications/initialized`, `tools/list` and `tools/call` for
+  `web_search_exa`, `web_fetch_exa`, `web_search_advanced_exa` (only when
+  requested with `?tools=…`) and `agent_run`.
+
+`web_search_exa` returns 8 sources in the live text format. The advanced tool
+with `category: "news"` returns 20 dated items for Discover. `agent_run` returns
+`status: "running"` after about 2 s, then zero to two more running replies
+depending on `effort`, then the completed package with a structured Markdown
+`answer` (heading, list, table, code block and `[n]` citations), `sources` and
+`relatedQuestions`. Its scenarios are separate from `/api/answer`:
+
+| Run query contains | Behaviour |
+| --- | --- |
+| `fixture:error` | the run fails (`isError`, "Upstream model failed") |
+| `fixture:slow` | keeps reporting running for 30 s, then completes |
+| `fixture:plain` | completes with plain `output.text` and grounding only, no structured answer |
+
+The server logs one line per request, including the JSON-RPC method or tool call.
+
+## Verification status
+
+Checked on an Android 36 emulator (2026-11-21):
+
+- Against the fixture server (`fixture` build): API-key sign-in, streamed answers,
+  follow-ups, stop, retry state, in-stream errors, Library, Discover, Settings,
+  light and dark themes; the full OAuth flow (Custom Tab, redirect, PKCE token
+  exchange, token refresh) and answers through MCP `web_search_exa` + `agent_run`.
+- Against live Exa (`debug` build): "Continue with Google" registers a client and
+  opens the real `auth.exa.ai` login page; closing the tab returns without an error;
+  an invalid API key is rejected by `api.exa.ai`. Keyless MCP search and Discover
+  pass from the JVM (`EXA_LIVE=1 ./gradlew :app:testDebugUnitTest --tests '*McpLiveTest'`).
+- 0.2.2 (2026-11-26, `fixture` build): every screen walked in light and dark and at
+  font scales 1.3 and 2.0 before the fixes; Settings at 2.0, the sign-in screen and a
+  Markdown export through the system file picker re-checked after them. Not checked
+  on a device: Android 8.0/8.1 (the Settings version row is covered by lint only),
+  rotation and process death.
+
+Not yet run against live Exa, because it needs a real account or key: a completed
+login and token exchange, `agent_run` (its request and result shapes come from the
+open-source `exa-mcp-server` code), a streamed `/answer`, `/search`, and Exa's
+native inline-citation format.
+
+Cost per question on the Exa-account route follows Exa Agent's fixed efforts:
+Fast `minimal`, Search `low`, Pro `medium`, Research `xhigh` (`Requests.effort` in
+`data/exa/mcp`). Check <https://exa.ai/docs/agent/quickstart.md> for current prices.
+
+## Layout
+
+```
+app/src/main/java/com/exaapk/app/
+  ExaApp.kt, MainActivity.kt, AppContainer.kt   app entry, manual DI
+  core/Models.kt, core/Contracts.kt             shared models and interfaces (frozen)
+  ui/theme/                                     ExaTheme, ExaTheme.colors, JetBrains Mono typography
+  ui/components/                                AskBar, Favicon, ExaWordmark, ErrorNotice, Skeleton
+  ui/nav/                                       AppNavHost (auth gating, tabs, routes), LocalAppContainer
+  data/exa/RoutingBackend.kt                    picks the API or MCP backend per request
+  data/exa/api/                                 slice api:    ApiExaBackend (api.exa.ai)
+  data/exa/mcp/                                 slice mcp:    McpExaBackend (mcp.exa.ai)
+  data/auth/, data/settings/,
+  ui/auth/, ui/settings/                        slice auth:   OAuth + API key sign-in, settings
+  data/threads/, ui/thread/                     slice thread: thread storage, answer engine, thread screen
+  ui/home/, ui/discover/, ui/library/           slice home:   Home, Discover, Library tabs
+app/src/test/java/com/exaapk/app/               unit tests, same sub-paths as main
+```
+
+Navigation: `AuthState.Loading` shows the splash, `SignedOut` shows the sign-in
+screen, `SignedIn` shows the bottom-bar shell (Home / Discover / Library) with
+`thread/{id}` and `settings` pushed over it without the bottom bar.
+
+## Design
+
+Perplexity-like: near-black dark theme and off-white light theme, hairline borders,
+large radii, one accent colour (Exa blue `#1F40ED`, lifted to `#5B78FF` in dark), and
+a large query-as-title type scale. Screens read extra tokens from `ExaTheme.colors`
+instead of hard-coding colours.
+
+Typeface: [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), using the
+Nerd Fonts patched Mono face in four static weights (400/500/600/700). The bundled
+TTFs retain Latin, Greek, Cyrillic, punctuation, arrows, maths, box-drawing and
+currency glyphs. Licence: SIL Open Font License 1.1, shipped in
+`app/src/main/assets/licenses/JetBrainsMono-OFL.txt`.
+
+The launcher icon is an original single-stroke lowercase "e" on Exa blue; it does
+not reuse Exa's or Perplexity's logo artwork.
+
+## License
+
+The app's source is under the [MIT License](LICENSE). JetBrains Mono is under the SIL
+Open Font License 1.1 (see Design above). Exa's API and MCP server are used under
+Exa's own terms with the credential you sign in with.

@@ -1,0 +1,85 @@
+package com.exaapk.app.ui.thread
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.exaapk.app.core.ExaException
+import com.exaapk.app.core.Focus
+import com.exaapk.app.core.SearchMode
+import com.exaapk.app.core.SearchThread
+import com.exaapk.app.core.ThreadEngine
+import com.exaapk.app.core.ThreadRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/** What the thread screen shows: nothing yet, the thread, or a not-found state (e.g. deleted). */
+internal sealed interface ThreadLoad {
+    data object Loading : ThreadLoad
+    data object Missing : ThreadLoad
+    data class Loaded(val thread: SearchThread) : ThreadLoad
+}
+
+/**
+ * Screen state for one thread. Asking, retrying and deleting run in the application scope so
+ * they finish even if the user leaves the screen mid-tap; the answers themselves stream in the
+ * engine.
+ */
+internal class ThreadViewModel(
+    private val threadId: String,
+    private val threads: ThreadRepository,
+    private val engine: ThreadEngine,
+    private val appScope: CoroutineScope,
+) : ViewModel() {
+
+    val thread: StateFlow<ThreadLoad> = threads.thread(threadId)
+        .map { if (it == null) ThreadLoad.Missing else ThreadLoad.Loaded(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThreadLoad.Loading)
+
+    private val messageChannel = Channel<String>(Channel.BUFFERED)
+
+    /** One-off messages for the snackbar (failures that have no place in the thread itself). */
+    val messages: Flow<String> = messageChannel.receiveAsFlow()
+
+    fun ask(query: String, mode: SearchMode, focus: Focus) {
+        if (query.isBlank()) return
+        launchReporting { engine.ask(threadId, query, mode, focus) }
+    }
+
+    fun retry(turnId: String) = launchReporting { engine.retry(threadId, turnId) }
+
+    fun stop() = engine.stop(threadId)
+
+    fun delete() = launchReporting {
+        engine.stop(threadId)
+        threads.delete(threadId)
+    }
+
+    fun showMessage(message: String) {
+        messageChannel.trySend(message)
+    }
+
+    private fun launchReporting(block: suspend () -> Unit) {
+        appScope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ExaException) {
+                messageChannel.trySend(e.message ?: GENERIC_ERROR)
+            } catch (_: Exception) {
+                messageChannel.trySend(GENERIC_ERROR)
+            }
+        }
+    }
+
+    private companion object {
+        const val GENERIC_ERROR = "Something went wrong."
+    }
+}

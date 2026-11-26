@@ -1,0 +1,65 @@
+package com.exaapk.app.core
+
+import android.app.Activity
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+
+interface AuthRepository {
+    /** Starts as Loading, then SignedOut or SignedIn once the stored session is restored. */
+    val state: StateFlow<AuthState>
+
+    /**
+     * Exa OAuth (authorization code + PKCE) in a Custom Tab. Suspends until the
+     * redirect is handled, the user backs out (ExaException CANCELLED), or it fails.
+     */
+    suspend fun signInWithExaAccount(activity: Activity): Session.ExaAccount
+
+    /** Validates the key against api.exa.ai, then stores it. Throws ExaException(UNAUTHORIZED) for a bad key. */
+    suspend fun signInWithApiKey(key: String): Session.ApiKey
+
+    /** Clears stored credentials (revoking the OAuth refresh token best-effort). */
+    suspend fun signOut()
+
+    /**
+     * Credential for a network call. Refreshes an expired OAuth access token;
+     * forceRefresh = true after a 401. Throws ExaException(UNAUTHORIZED) when
+     * signed out or when the refresh fails (and moves state to SignedOut).
+     */
+    suspend fun credential(forceRefresh: Boolean = false): Credential
+}
+
+interface SettingsRepository {
+    val settings: StateFlow<AppSettings>
+    suspend fun update(transform: (AppSettings) -> AppSettings)
+}
+
+interface ExaBackend {
+    /**
+     * Cold flow. Emits Status / Sources / TextDelta / Related in any order and
+     * completes normally when the answer is finished. Cancelling the collector
+     * cancels the network work. Fails only with ExaException.
+     */
+    fun ask(request: AskRequest): Flow<AnswerEvent>
+
+    /** Recent news stories for the Discover feed, newest first. Throws ExaException. */
+    suspend fun discover(topic: DiscoverTopic): List<DiscoverItem>
+}
+
+interface ThreadRepository {
+    /** All threads, most recently updated first. */
+    val threads: StateFlow<List<SearchThread>>
+    fun thread(id: String): Flow<SearchThread?>
+    suspend fun upsert(thread: SearchThread)
+    suspend fun delete(id: String)
+    suspend fun clear()
+}
+
+/** Runs questions in application scope so answers keep streaming when the screen changes. */
+interface ThreadEngine {
+    /** threadId == null starts a new thread. Returns the thread id as soon as the turn is persisted. */
+    suspend fun ask(threadId: String?, query: String, mode: SearchMode, focus: Focus): String
+    /** Stops the running turn of this thread, if any (status becomes STOPPED). */
+    fun stop(threadId: String)
+    /** Re-runs a FAILED or STOPPED turn in place. */
+    suspend fun retry(threadId: String, turnId: String)
+}

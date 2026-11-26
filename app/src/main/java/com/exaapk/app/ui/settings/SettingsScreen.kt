@@ -1,0 +1,679 @@
+package com.exaapk.app.ui.settings
+
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.BrightnessAuto
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.core.content.pm.PackageInfoCompat
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import coil3.compose.AsyncImage
+import com.exaapk.app.AppContainer
+import com.exaapk.app.core.AppSettings
+import com.exaapk.app.core.AuthRepository
+import com.exaapk.app.core.AuthState
+import com.exaapk.app.core.ExaException
+import com.exaapk.app.core.SearchMode
+import com.exaapk.app.core.Session
+import com.exaapk.app.core.SettingsRepository
+import com.exaapk.app.core.ThemeMode
+import com.exaapk.app.core.ThreadRepository
+import com.exaapk.app.ui.components.icon
+import com.exaapk.app.ui.theme.ExaTheme
+import com.exaapk.app.ui.theme.JetBrainsMono
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val LICENSE_ASSET = "licenses/JetBrainsMono-OFL.txt"
+
+internal class SettingsViewModel(
+    private val auth: AuthRepository,
+    private val settingsRepo: SettingsRepository,
+    private val threads: ThreadRepository,
+) : ViewModel() {
+    val authState: StateFlow<AuthState> = auth.state
+    val settings: StateFlow<AppSettings> = settingsRepo.settings
+    val threadCount: StateFlow<Int> = threads.threads
+        .map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), threads.threads.value.size)
+
+    var signingOut by mutableStateOf(false)
+        private set
+
+    fun setTheme(theme: ThemeMode) {
+        viewModelScope.launch { settingsRepo.update { it.copy(theme = theme) } }
+    }
+
+    fun setDefaultMode(mode: SearchMode) {
+        viewModelScope.launch { settingsRepo.update { it.copy(defaultMode = mode) } }
+    }
+
+    /** One-shot message for the snackbar; cleared once shown. */
+    var notice by mutableStateOf<String?>(null)
+        private set
+
+    fun clearHistory() {
+        viewModelScope.launch {
+            notice = try {
+                threads.clear()
+                "History cleared"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ExaException) {
+                e.message
+            }
+        }
+    }
+
+    fun signOut() {
+        if (signingOut) return
+        signingOut = true
+        viewModelScope.launch {
+            try {
+                auth.signOut()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ExaException) {
+                notice = e.message
+            } finally {
+                signingOut = false
+            }
+        }
+    }
+
+    fun noticeShown() {
+        notice = null
+    }
+}
+
+/**
+ * Account, answer route, appearance, default search mode, history, sign-out and about.
+ * Edge-to-edge: the top bar takes the status bar, the list scrolls under the navigation bar.
+ */
+@Composable
+fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
+    val vm = viewModel { SettingsViewModel(container.auth, container.settings, container.threads) }
+    val auth by vm.authState.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val threadCount by vm.threadCount.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val version = remember(context) { context.appVersion() }
+    val snackbar = remember { SnackbarHostState() }
+    val notice = vm.notice
+    LaunchedEffect(notice) {
+        if (notice != null) {
+            snackbar.showSnackbar(notice)
+            vm.noticeShown()
+        }
+    }
+
+    SettingsContent(
+        session = (auth as? AuthState.SignedIn)?.session,
+        settings = settings,
+        threadCount = threadCount,
+        version = version,
+        signingOut = vm.signingOut,
+        snackbar = snackbar,
+        onBack = onBack,
+        onTheme = vm::setTheme,
+        onDefaultMode = vm::setDefaultMode,
+        onClearHistory = vm::clearHistory,
+        onSignOut = vm::signOut,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SettingsContent(
+    session: Session?,
+    settings: AppSettings,
+    threadCount: Int,
+    version: String,
+    signingOut: Boolean,
+    snackbar: SnackbarHostState,
+    onBack: () -> Unit,
+    onTheme: (ThemeMode) -> Unit,
+    onDefaultMode: (SearchMode) -> Unit,
+    onClearHistory: () -> Unit,
+    onSignOut: () -> Unit,
+) {
+    val colors = ExaTheme.colors
+    var confirmClear by rememberSaveable { mutableStateOf(false) }
+    var confirmSignOut by rememberSaveable { mutableStateOf(false) }
+    var showLicenses by rememberSaveable { mutableStateOf(false) }
+
+    Scaffold(
+        containerColor = colors.background,
+        contentWindowInsets = WindowInsets.safeDrawing,
+        snackbarHost = { SnackbarHost(snackbar) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Settings", style = MaterialTheme.typography.titleLarge) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = colors.background,
+                    scrolledContainerColor = colors.background,
+                    titleContentColor = colors.textPrimary,
+                    navigationIconContentColor = colors.textPrimary,
+                ),
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(padding)
+                .padding(horizontal = 16.dp)
+                .padding(top = 4.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(28.dp),
+        ) {
+            if (session != null) AccountCard(session)
+
+            Section("Appearance") {
+                ThemeSelector(settings.theme, onTheme, Modifier.padding(16.dp))
+            }
+
+            Section("Default search mode") {
+                SearchMode.entries.forEachIndexed { index, mode ->
+                    if (index > 0) RowDivider()
+                    SettingRow(
+                        icon = mode.icon,
+                        title = mode.label,
+                        subtitle = mode.description,
+                        selected = mode == settings.defaultMode,
+                        role = Role.RadioButton,
+                        onClick = { onDefaultMode(mode) },
+                        trailing = {
+                            if (mode == settings.defaultMode) {
+                                Icon(Icons.Outlined.Check, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
+                            }
+                        },
+                    )
+                }
+            }
+
+            Section("History") {
+                SettingRow(
+                    icon = Icons.Outlined.DeleteOutline,
+                    title = "Clear history",
+                    subtitle = when (threadCount) {
+                        0 -> "No threads on this device"
+                        1 -> "Delete the 1 thread on this device"
+                        else -> "Delete all $threadCount threads on this device"
+                    },
+                    enabled = threadCount > 0,
+                    onClick = { confirmClear = true },
+                )
+            }
+
+            Section("Account") {
+                SettingRow(
+                    icon = Icons.AutoMirrored.Outlined.Logout,
+                    title = "Sign out",
+                    tint = colors.danger,
+                    enabled = !signingOut,
+                    onClick = { confirmSignOut = true },
+                    trailing = {
+                        if (signingOut) CircularProgressIndicator(Modifier.size(18.dp), color = colors.textMuted, strokeWidth = 2.dp)
+                    },
+                )
+            }
+
+            Section("About") {
+                SettingRow(
+                    icon = Icons.Outlined.Info,
+                    title = "Version",
+                    trailing = { Text(version, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted) },
+                )
+                RowDivider()
+                SettingRow(
+                    icon = Icons.Outlined.Description,
+                    title = "Open-source licences",
+                    onClick = { showLicenses = true },
+                    trailing = {
+                        Icon(
+                            Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = colors.textSubtle,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                )
+            }
+        }
+    }
+
+    if (confirmClear) {
+        ConfirmDialog(
+            title = "Clear history?",
+            text = "Every thread on this device will be deleted. This can't be undone.",
+            confirmLabel = "Clear history",
+            onConfirm = {
+                confirmClear = false
+                onClearHistory()
+            },
+            onDismiss = { confirmClear = false },
+        )
+    }
+    if (confirmSignOut) {
+        ConfirmDialog(
+            title = "Sign out?",
+            text = when (session) {
+                is Session.ApiKey -> "Your API key will be removed from this device. Your history stays here."
+                else -> "You'll need to sign in with your Exa account again to ask questions. Your history stays on this device."
+            },
+            confirmLabel = "Sign out",
+            onConfirm = {
+                confirmSignOut = false
+                onSignOut()
+            },
+            onDismiss = { confirmSignOut = false },
+        )
+    }
+    if (showLicenses) LicensesSheet(onDismiss = { showLicenses = false })
+}
+
+/** Who is signed in and what that means for answers. */
+@Composable
+private fun AccountCard(session: Session) {
+    val colors = ExaTheme.colors
+    Card {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            when (session) {
+                is Session.ExaAccount -> AccountAvatar(session, 48.dp)
+                is Session.ApiKey -> Box(
+                    Modifier.size(48.dp).clip(CircleShape).background(colors.accentSoft),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.Key, contentDescription = null, tint = colors.accent, modifier = Modifier.size(22.dp))
+                }
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                val (title, subtitle) = when (session) {
+                    is Session.ExaAccount -> {
+                        val name = session.displayName ?: session.email ?: "Exa account"
+                        val sub = if (session.displayName != null && session.email != null) session.email else "Exa account"
+                        name to sub
+                    }
+                    is Session.ApiKey -> "API key" to "api.exa.ai"
+                }
+                Text(title, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(2.dp))
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (session is Session.ApiKey) {
+                Text(
+                    session.keyPreview,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMono),
+                    color = colors.textMuted,
+                    modifier = Modifier
+                        .clip(MaterialTheme.shapes.small)
+                        .background(colors.surfaceSunken)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
+        }
+        RowDivider()
+        val (icon, route, explanation) = when (session) {
+            is Session.ExaAccount -> Triple(
+                Icons.Outlined.Hub,
+                "Exa Agent over MCP",
+                "Questions go to Exa's agent at mcp.exa.ai, which searches, reads sources and writes the answer on your account's plan.",
+            )
+            is Session.ApiKey -> Triple(
+                Icons.Outlined.Bolt,
+                "Streamed /answer",
+                "Answers stream from api.exa.ai/answer with citations as they arrive. Each question uses this key's credits.",
+            )
+        }
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
+            Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.padding(top = 2.dp).size(20.dp))
+            Spacer(Modifier.width(14.dp))
+            Column {
+                Text("Answers · $route", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+                Spacer(Modifier.height(4.dp))
+                Text(explanation, style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+            }
+        }
+    }
+}
+
+/** Profile picture when the token carried one, drawn over the initial so loading and failure show the letter. */
+@Composable
+private fun AccountAvatar(session: Session.ExaAccount, size: Dp) {
+    val colors = ExaTheme.colors
+    val initial = (session.displayName ?: session.email)?.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "E"
+    Box(
+        Modifier.size(size).clip(CircleShape).background(colors.accentSoft),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(initial, style = MaterialTheme.typography.titleLarge, color = colors.accent)
+        if (session.avatarUrl != null) {
+            AsyncImage(
+                model = session.avatarUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(size).clip(CircleShape),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThemeSelector(selected: ThemeMode, onSelect: (ThemeMode) -> Unit, modifier: Modifier = Modifier) {
+    val colors = ExaTheme.colors
+    val options = listOf(
+        Triple(ThemeMode.SYSTEM, "System", Icons.Outlined.BrightnessAuto),
+        Triple(ThemeMode.LIGHT, "Light", Icons.Outlined.LightMode),
+        Triple(ThemeMode.DARK, "Dark", Icons.Outlined.DarkMode),
+    )
+    SingleChoiceSegmentedButtonRow(modifier.fillMaxWidth()) {
+        options.forEachIndexed { index, (mode, label, icon) ->
+            SegmentedButton(
+                selected = mode == selected,
+                onClick = { onSelect(mode) },
+                shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                // Three labels fill the row at large font scales; keep the words and drop the glyphs.
+                icon = { if (LocalDensity.current.fontScale < 1.5f) Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                colors = SegmentedButtonDefaults.colors(
+                    activeContainerColor = colors.accentSoft,
+                    activeContentColor = colors.accent,
+                    activeBorderColor = colors.borderStrong,
+                    inactiveContainerColor = Color.Transparent,
+                    inactiveContentColor = colors.textMuted,
+                    inactiveBorderColor = colors.borderStrong,
+                ),
+            ) {
+                Text(label, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column {
+        Text(
+            title,
+            style = MaterialTheme.typography.labelMedium,
+            color = ExaTheme.colors.textMuted,
+            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+        )
+        Card(content = content)
+    }
+}
+
+@Composable
+private fun Card(content: @Composable ColumnScope.() -> Unit) {
+    val colors = ExaTheme.colors
+    val shape = MaterialTheme.shapes.medium
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.surfaceRaised)
+            .border(1.dp, colors.border, shape),
+        content = content,
+    )
+}
+
+@Composable
+private fun RowDivider() {
+    HorizontalDivider(Modifier.padding(start = 16.dp), thickness = Dp.Hairline, color = ExaTheme.colors.border)
+}
+
+@Composable
+private fun SettingRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String? = null,
+    tint: Color = ExaTheme.colors.textPrimary,
+    enabled: Boolean = true,
+    selected: Boolean = false,
+    role: Role = Role.Button,
+    onClick: (() -> Unit)? = null,
+    trailing: @Composable () -> Unit = {},
+) {
+    val colors = ExaTheme.colors
+    val alpha = if (enabled) 1f else 0.45f
+    val interaction = if (onClick == null) {
+        Modifier
+    } else if (role == Role.RadioButton) {
+        Modifier.selectable(selected = selected, enabled = enabled, role = role, onClick = onClick)
+    } else {
+        Modifier.clickable(enabled = enabled, role = role, onClick = onClick)
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .then(interaction)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = (if (selected) colors.accent else if (tint == colors.textPrimary) colors.textMuted else tint).copy(alpha = alpha),
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = tint.copy(alpha = alpha))
+            if (subtitle != null) {
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.textMuted.copy(alpha = alpha))
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        trailing()
+    }
+}
+
+@Composable
+private fun ConfirmDialog(title: String, text: String, confirmLabel: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val colors = ExaTheme.colors
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surfaceRaised,
+        titleContentColor = colors.textPrimary,
+        textContentColor = colors.textMuted,
+        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+        text = { Text(text, style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(confirmLabel, style = MaterialTheme.typography.labelLarge, color = colors.danger)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
+            }
+        },
+    )
+}
+
+/** The bundled font's licence (the only third-party asset that ships its licence text). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LicensesSheet(onDismiss: () -> Unit) {
+    val colors = ExaTheme.colors
+    val context = LocalContext.current
+    val text by produceState<String?>(null, context) {
+        value = withContext(Dispatchers.IO) {
+            context.assets.open(LICENSE_ASSET).bufferedReader().use { it.readText() }
+        }
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = colors.surfaceRaised,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+            Text("Open-source licences", style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
+            Spacer(Modifier.height(16.dp))
+            Text("JetBrains Mono", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+            Text(
+                "JetBrains Mono · patched by Nerd Fonts · SIL Open Font License 1.1",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textMuted,
+            )
+            Spacer(Modifier.height(12.dp))
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 24.dp),
+        ) {
+            Text(
+                text.orEmpty(),
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMono),
+                color = colors.textMuted,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.small)
+                    .background(colors.surfaceSunken)
+                    .padding(14.dp),
+            )
+        }
+    }
+}
+
+private fun Context.appVersion(): String {
+    val info = packageManager.getPackageInfo(packageName, 0)
+    return "${info.versionName} (${PackageInfoCompat.getLongVersionCode(info)})"
+}
+
+@Preview(name = "Settings · Exa account, light", widthDp = 393, heightDp = 1200)
+@Composable
+private fun SettingsAccountPreview() {
+    ExaTheme(ThemeMode.LIGHT) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            SettingsContent(
+                session = Session.ExaAccount(displayName = "Ada Lovelace", email = "ada@example.com", avatarUrl = null),
+                settings = AppSettings(theme = ThemeMode.SYSTEM, defaultMode = SearchMode.PRO),
+                threadCount = 12,
+                version = "0.1.0 (1)",
+                signingOut = false,
+                snackbar = remember { SnackbarHostState() },
+                onBack = {},
+                onTheme = {},
+                onDefaultMode = {},
+                onClearHistory = {},
+                onSignOut = {},
+            )
+        }
+    }
+}
+
+@Preview(name = "Settings · API key, dark", widthDp = 360, heightDp = 1200)
+@Composable
+private fun SettingsApiKeyPreview() {
+    ExaTheme(ThemeMode.DARK) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            SettingsContent(
+                session = Session.ApiKey(keyPreview = "••••3b2a"),
+                settings = AppSettings(theme = ThemeMode.DARK, defaultMode = SearchMode.SEARCH),
+                threadCount = 0,
+                version = "0.1.0 (1)",
+                signingOut = true,
+                snackbar = remember { SnackbarHostState() },
+                onBack = {},
+                onTheme = {},
+                onDefaultMode = {},
+                onClearHistory = {},
+                onSignOut = {},
+            )
+        }
+    }
+}
