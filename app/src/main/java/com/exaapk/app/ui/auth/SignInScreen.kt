@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -114,6 +115,13 @@ internal class SignInViewModel(private val auth: AuthRepository) : ViewModel() {
     var keySheetOpen by mutableStateOf(false)
         private set
 
+    /**
+     * The key typed in the sheet. Held here so it outlives rotation, and deliberately not in
+     * saved instance state: a secret must not be written to the Bundle. Process death clears it.
+     */
+    var key by mutableStateOf("")
+        private set
+
     /** Progress of a redirect that arrived with no sign-in call waiting (app restarted mid sign-in). */
     val redirect: StateFlow<RedirectState> =
         (auth as? AuthRepositoryImpl)?.redirectState ?: MutableStateFlow(RedirectState.Idle)
@@ -144,13 +152,15 @@ internal class SignInViewModel(private val auth: AuthRepository) : ViewModel() {
     fun closeKeySheet() {
         if (busy == SignInMethod.API_KEY) return
         keySheetOpen = false
+        key = ""
     }
 
-    fun clearKeyError() {
+    fun onKeyChange(value: String) {
+        key = value
         keyError = null
     }
 
-    fun signInWithKey(key: String) {
+    fun signInWithKey() {
         if (busy != null) return
         if (key.isBlank()) {
             keyError = "Enter your Exa API key."
@@ -162,6 +172,7 @@ internal class SignInViewModel(private val auth: AuthRepository) : ViewModel() {
             try {
                 auth.signInWithApiKey(key)
                 keySheetOpen = false
+                key = ""
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ExaException) {
@@ -202,10 +213,11 @@ fun SignInScreen(container: AppContainer) {
 
     if (vm.keySheetOpen) {
         ApiKeySheet(
+            key = vm.key,
             busy = vm.busy == SignInMethod.API_KEY,
             error = vm.keyError,
+            onKeyChange = vm::onKeyChange,
             onSubmit = vm::signInWithKey,
-            onEdited = vm::clearKeyError,
             onDismiss = vm::closeKeySheet,
         )
     }
@@ -404,10 +416,11 @@ private fun PillButton(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ApiKeySheet(
+    key: String,
     busy: Boolean,
     error: String?,
-    onSubmit: (String) -> Unit,
-    onEdited: () -> Unit,
+    onKeyChange: (String) -> Unit,
+    onSubmit: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val currentBusy by rememberUpdatedState(busy)
@@ -422,31 +435,38 @@ private fun ApiKeySheet(
         containerColor = ExaTheme.colors.surfaceRaised,
         sheetGesturesEnabled = !busy,
     ) {
-        ApiKeySheetContent(busy = busy, error = error, onSubmit = onSubmit, onEdited = onEdited, autoFocus = true)
+        ApiKeySheetContent(key = key, busy = busy, error = error, onKeyChange = onKeyChange, onSubmit = onSubmit, autoFocus = true)
     }
 }
 
 @Composable
 internal fun ApiKeySheetContent(
+    key: String,
     busy: Boolean,
     error: String?,
-    onSubmit: (String) -> Unit,
-    onEdited: () -> Unit,
+    onKeyChange: (String) -> Unit,
+    onSubmit: () -> Unit,
     autoFocus: Boolean,
-    initialKey: String = "",
 ) {
     val colors = ExaTheme.colors
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
-    var key by rememberSaveable { mutableStateOf(initialKey) }
     var visible by rememberSaveable { mutableStateOf(false) }
     var linkError by remember { mutableStateOf<String?>(null) }
 
     if (autoFocus) LaunchedEffect(Unit) { focus.requestFocus() }
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+    // Scrolls so the field and Continue stay reachable above a landscape keyboard.
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .imePadding()
+            .padding(horizontal = 24.dp)
+            .padding(bottom = 24.dp),
+    ) {
         Text("Use an Exa API key", style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
         Spacer(Modifier.height(8.dp))
         Text(
@@ -458,10 +478,7 @@ internal fun ApiKeySheetContent(
 
         OutlinedTextField(
             value = key,
-            onValueChange = {
-                key = it
-                onEdited()
-            },
+            onValueChange = onKeyChange,
             modifier = Modifier.fillMaxWidth().focusRequester(focus),
             enabled = !busy,
             label = { Text("API key") },
@@ -475,7 +492,7 @@ internal fun ApiKeySheetContent(
                 autoCorrectEnabled = false,
                 imeAction = ImeAction.Done,
             ),
-            keyboardActions = KeyboardActions(onDone = { onSubmit(key) }),
+            keyboardActions = KeyboardActions(onDone = { onSubmit() }),
             shape = MaterialTheme.shapes.medium,
             colors = OutlinedTextFieldDefaults.colors(
                 unfocusedBorderColor = colors.borderStrong,
@@ -492,10 +509,7 @@ internal fun ApiKeySheetContent(
                                     val pasted = clipboard.getClipEntry()?.clipData
                                         ?.takeIf { it.itemCount > 0 }
                                         ?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()
-                                    if (!pasted.isNullOrEmpty()) {
-                                        key = pasted
-                                        onEdited()
-                                    }
+                                    if (!pasted.isNullOrEmpty()) onKeyChange(pasted)
                                 }
                             },
                             enabled = !busy,
@@ -528,7 +542,7 @@ internal fun ApiKeySheetContent(
 
         Spacer(Modifier.height(12.dp))
         Button(
-            onClick = { onSubmit(key) },
+            onClick = onSubmit,
             enabled = !busy,
             modifier = Modifier.fillMaxWidth().height(52.dp),
             shape = CircleShape,
@@ -596,12 +610,12 @@ private fun ApiKeySheetPreview() {
     ExaTheme(ThemeMode.DARK) {
         Surface(color = ExaTheme.colors.surfaceRaised) {
             ApiKeySheetContent(
+                key = "example-preview-key-not-real",
                 busy = false,
                 error = "Exa didn't accept that API key. Check it at dashboard.exa.ai/api-keys.",
+                onKeyChange = {},
                 onSubmit = {},
-                onEdited = {},
                 autoFocus = false,
-                initialKey = "example-preview-key-not-real",
             )
         }
     }
