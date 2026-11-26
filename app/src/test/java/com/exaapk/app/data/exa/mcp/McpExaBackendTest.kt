@@ -379,6 +379,48 @@ class McpExaBackendTest {
         }
         assertTrue(job.isCancelled)
         assertFalse(events.any { it is AnswerEvent.TextDelta })
+        assertCancelNoticeFor(server.toolCalls(AGENT_RUN)[2])
+    }
+
+    @Test
+    fun theResearchLimitCancelsTheCallInFlightAndTellsTheServer() = runTest {
+        scriptSearch()
+        server.onTool(
+            AGENT_RUN,
+            { server.result(it, McpFixtures.AGENT_RUNNING_RESULT).newBuilder().headersDelay(30, TimeUnit.SECONDS).build() },
+        )
+        val backend = McpExaBackend(
+            OkHttpClient(),
+            testJson,
+            server.endpoint,
+            bearerTokens(auth),
+            statusInterval = 50.milliseconds,
+            pollInterval = 10.milliseconds,
+            researchLimit = 300.milliseconds,
+            clock = clock,
+        )
+
+        val error = withContext(Dispatchers.Default) {
+            withTimeout(5_000) { runCatching { backend.ask(question).toList() }.exceptionOrNull() }
+        } as ExaException
+
+        assertEquals(McpErrors.AGENT_TIMEOUT, error.message)
+        assertCancelNoticeFor(server.toolCalls(AGENT_RUN).single())
+    }
+
+    /** The client sends `notifications/cancelled` for [call] on the same session, without delaying the stop. */
+    private suspend fun assertCancelNoticeFor(call: Rpc) {
+        val notice = withContext(Dispatchers.Default) {
+            withTimeout(2_000) {
+                while (server.calls("notifications/cancelled").isEmpty()) delay(10)
+                server.calls("notifications/cancelled").single()
+            }
+        }
+        assertNull(notice.id)
+        assertEquals(call.id.toString(), (notice.params!!["requestId"] as JsonPrimitive).content)
+        assertNotNull(notice.params!!["reason"].asString)
+        assertEquals(call.headers["Mcp-Session-Id"], notice.headers["Mcp-Session-Id"])
+        assertEquals(call.headers["Authorization"], notice.headers["Authorization"])
     }
 
     @Test
