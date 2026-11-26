@@ -1,5 +1,6 @@
 package com.exaapk.app.ui.home
 
+import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.exaapk.app.core.AppSettings
 import com.exaapk.app.core.ExaException
@@ -104,5 +105,13 @@ class HomeViewModelTest {
             assertEquals("t-2", awaitItem())
         }
         assertEquals(2, engine.asks.size)
+    }
+
+    @Test
+    fun draftIsRestoredFromSavedState() {
+        val saved = SavedStateHandle()
+        HomeViewModel(FakeEngine(), settings, saved).onQueryChange("Best hikes near")
+
+        assertEquals("Best hikes near", HomeViewModel(FakeEngine(), settings, saved).query)
     }
 }
