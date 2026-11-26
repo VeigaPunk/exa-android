@@ -1,12 +1,14 @@
 package com.exaapk.app
 
 import android.content.Context
+import android.util.Log
 import com.exaapk.app.core.AuthRepository
 import com.exaapk.app.core.ExaBackend
 import com.exaapk.app.core.SettingsRepository
 import com.exaapk.app.core.ThreadEngine
 import com.exaapk.app.core.ThreadRepository
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -15,7 +17,15 @@ import okhttp3.OkHttpClient
 
 /** Manual DI: one instance per process, created in [ExaApp.onCreate]. */
 class AppContainer(context: Context) {
-    val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /**
+     * Outlives every screen. A failure nothing caught is logged instead of ending the process.
+     * Only the exception type and frames are logged: messages can quote tokens or keys.
+     */
+    val appScope: CoroutineScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e ->
+            Log.e("Exa", "Background task failed: ${e.javaClass.name}\n${e.stackTrace.take(12).joinToString("\n") { "  at $it" }}")
+        },
+    )
 
     /** Shared client. Callers that stream (SSE) derive a client with a longer read timeout via `newBuilder()`. */
     val http: OkHttpClient = OkHttpClient.Builder()

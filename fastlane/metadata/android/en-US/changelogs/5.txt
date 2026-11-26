@@ -1,0 +1,7 @@
+First release-signed build. Uninstall 0.2.2 or older first: those were signed with a debug key.
+
+- Much smaller download (about 3 MB)
+- Drafts, searches and scroll positions survive rotation and the app being closed in the background
+- A follow-up that fails to send keeps what you typed
+- Settings and sign-in no longer reset after a temporary storage error
+- Stopping an answer also tells Exa's server to cancel the request

@@ -1,7 +1,16 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+}
+
+// Release signing is optional. Without keystore.properties (a fresh clone, CI, F-Droid's build
+// server) assembleRelease still works and produces an unsigned APK.
+val keystoreProperties = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.isFile) file.inputStream().use(::load)
 }
 
 android {
@@ -12,21 +21,40 @@ android {
         applicationId = "com.exaapk.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.2.2"
+        versionCode = 5
+        versionName = "0.3.0"
+    }
+
+    signingConfigs {
+        if (keystoreProperties.getProperty("storeFile") != null) {
+            create("release") {
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                // v2 covers Android 8; v3 adds key-rotation support on Android 9 and newer.
+                enableV3Signing = true
+            }
+        }
     }
 
     buildTypes {
         debug {
             isMinifyEnabled = false
         }
+        release {
+            // Code shrinking only: F-Droid advises against the resource shrinker for reproducible builds.
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release")
+        }
         create("fixture") {
-            initWith(getByName("debug"))
-            matchingFallbacks += "debug"
-            isDebuggable = true
+            // The release build plus the fixture interceptor (src/fixture), so a fixture run
+            // exercises the shrunk code that ships. Debug-signed: it replaces a debug install,
+            // but a release-signed install has to be uninstalled first.
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
             signingConfig = signingConfigs.getByName("debug")
-            // Same applicationId as debug on purpose: installing the fixture APK
-            // replaces the debug install instead of adding a second app.
         }
     }
 

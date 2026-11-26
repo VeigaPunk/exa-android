@@ -1,13 +1,13 @@
 # Exa for Android (unofficial)
 
 > [!IMPORTANT]
-> ## [Download the APK: exa-debug.apk](https://github.com/VeigaPunk/exa-android/releases/latest/download/exa-debug.apk)
+> ## [Download the APK: exa-android.apk](https://github.com/VeigaPunk/exa-android/releases/latest/download/exa-android.apk)
 >
 > Always the latest release. Needs Android 8.0 or newer. Open the downloaded file and
 > allow "install unknown apps" for your browser or file manager when Android asks.
-> Older versions and release notes: [all releases](https://github.com/VeigaPunk/exa-android/releases).
+> Release notes and older versions: [all releases](https://github.com/VeigaPunk/exa-android/releases).
 
-An Android prototype that works and looks like the Perplexity Android app, with
+An Android app that works and looks like the Perplexity Android app, with
 [Exa](https://exa.ai) as its only search and answer provider. You sign in with your
 own Exa account or Exa API key; the app talks to Exa directly and has no server of
 its own.
@@ -22,8 +22,11 @@ its own.
 
 This is an independent project. It is not affiliated with, endorsed by or supported
 by Exa or Perplexity; their names are used only to say what the app connects to and
-what it resembles. The APK is debug-signed and debuggable: fine for sideloading, not
-a Play Store build.
+what it resembles.
+
+Coming from 0.2.2 or older? Those APKs were signed with a debug key, so Android will
+not install this one over them: uninstall the old app first. Threads are stored only
+on the device and are removed with it; export the ones you want to keep.
 
 - Package / applicationId: `com.exaapk.app`, app label **Exa (unofficial)**.
 - Kotlin + Jetpack Compose (Material 3), single activity, Navigation Compose,
@@ -50,10 +53,16 @@ or MCP backend according to the stored credential.
 ```sh
 export ANDROID_HOME=$HOME/Android/Sdk      # platform android-36, build-tools 36.0.0
 ./gradlew :app:assembleDebug               # → app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:assembleRelease             # → app/build/outputs/apk/release/ (R8-shrunk)
 ./gradlew :app:testDebugUnitTest           # JVM unit tests
 ./gradlew :app:lintDebug                   # Android lint; errors fail the build
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
+
+`assembleRelease` signs the APK when `keystore.properties` exists in the project root
+(git-ignored; keys `storeFile`, `storePassword`, `keyAlias`, `keyPassword`) and writes
+`app-release.apk`. Without that file it writes `app-release-unsigned.apk`, which is
+what F-Droid's build server needs.
 
 `local.properties` is git-ignored; use the `ANDROID_HOME` environment variable.
 `gradle.properties` keeps each build small (2.5 GB heap, in-process Kotlin compiler,
@@ -63,18 +72,26 @@ Toolchain: Gradle 9.6.1 (wrapper), AGP 9.5.2 with built-in Kotlin, Kotlin 2.4.21
 
 ### Releases
 
-Prebuilt debug-signed APKs are on the
+Release-signed APKs are on the
 [releases page](https://github.com/VeigaPunk/exa-android/releases). Every release
-carries its APK under the same asset name, `exa-debug.apk`, so the download link at
+carries its APK under the same asset name, `exa-android.apk`, so the download link at
 the top of this file always resolves to the latest one. To cut a release:
 
 1. Bump `versionCode` and `versionName` in `app/build.gradle.kts` (the MCP client
-   version and the Settings version row both read them).
-2. `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`.
-3. Check that `apksigner verify --print-certs` shows the same certificate SHA-256 as
-   the previous release's APK; a different debug keystore blocks installing over it.
-4. Commit, push, then copy the APK to `exa-debug.apk` and run
-   `gh release create v<versionName> exa-debug.apk --target main`.
+   version and the Settings version row both read them) and add
+   `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`.
+2. `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease :app:assembleFixture`,
+   then walk the fixture APK on an emulator: it is the release build pointed at the
+   fixture server, so it shows what R8 broke.
+3. Check the signer: `apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk`
+   must show certificate SHA-256
+   `7e2feefcd25c332ade85afea9e38e5e73fd8e99784ea77c2c1472e3634a61bd7`. An APK signed
+   with any other key cannot update an installed copy.
+4. Commit, tag and push, then copy the APK to `exa-android.apk` and run
+   `gh release create v<versionName> exa-android.apk --target main`.
+
+The signing key is not in this repository. Losing it means no further updates to
+installed copies, so it is kept, with its password, in a backup outside the build host.
 
 ### Why some libraries are not the newest release
 
@@ -101,9 +118,10 @@ the versions above in `gradle/libs.versions.toml`.
 
 There is no Exa credential on the build host, so a separate `fixture` build type
 exercises the real app against deterministic, spec-shaped Exa responses.
-`./gradlew :app:assembleFixture` produces `app/build/outputs/apk/fixture/app-fixture.apk`
-with the same `applicationId` and debug signing as the debug APK, so installing it
-replaces the debug install rather than adding a second app.
+`./gradlew :app:assembleFixture` produces `app/build/outputs/apk/fixture/app-fixture.apk`:
+the release build (same R8 shrinking, not debuggable) with the changes below, under
+the same `applicationId`. It is signed with the debug key, so it installs over a debug
+APK, but a release-signed install has to be uninstalled first.
 
 What the variant changes:
 
@@ -115,9 +133,8 @@ What the variant changes:
 - `app/src/fixture/AndroidManifest.xml` sets `android:usesCleartextTraffic="true"`
   (the fixture server is plain HTTP on the host loopback).
 
-The `debug` build (and a release build) contains neither the interceptor nor the
-cleartext flag: `app/src/debug` and `app/src/release` provide a no-op
-`BuildHooks.configure`.
+The `debug` and `release` builds contain neither the interceptor nor the cleartext
+flag: `app/src/debug` and `app/src/release` provide a no-op `BuildHooks.configure`.
 
 Start the fixture server on the host (Bun, no dependencies):
 
@@ -215,6 +232,13 @@ Checked on an Android 36 emulator (2026-11-21):
   Markdown export through the system file picker re-checked after them. Not checked
   on a device: Android 8.0/8.1 (the Settings version row is covered by lint only),
   rotation and process death.
+- 0.3.0 (2026-11-26, `fixture` build): rotation and process death on Android 16 for
+  the sign-in key sheet, a Home draft, a streaming and a finished thread, the sources
+  and export sheets, Discover, Library and Settings (walked on the build before R8 was
+  turned on). With R8 on: both sign-in routes and an answer on each on Android 16, and
+  on Android 8.0 API-key sign-in, a streamed answer, the Settings version row and a
+  PDF export. The release-signed APK was installed and launched on both; on Android 16
+  it registered a client with live `auth.exa.ai` and opened the real login page.
 
 Not yet run against live Exa, because it needs a real account or key: a completed
 login and token exchange, `agent_run` (its request and result shapes come from the
@@ -224,6 +248,10 @@ native inline-citation format.
 Cost per question on the Exa-account route follows Exa Agent's fixed efforts:
 Fast `minimal`, Search `low`, Pro `medium`, Research `xhigh` (`Requests.effort` in
 `data/exa/mcp`). Check <https://exa.ai/docs/agent/quickstart.md> for current prices.
+
+Stopping an answer on the Exa-account route ends it in the app and sends the MCP
+`notifications/cancelled` notice, but the published `exa-mcp-server` does not cancel
+the Agent run for it, so a stopped Research run can keep using credits on Exa's side.
 
 ## Layout
 

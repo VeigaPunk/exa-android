@@ -1,0 +1,16 @@
+An independent, unofficial Android client for the <a href="https://exa.ai">Exa</a> search and answer service. Ask a question and get a written answer built from live web results, with numbered citations and the list of sources.
+
+<b>Features</b>
+<ul>
+<li>Streamed answers with inline citations, a sources sheet and related follow-up questions</li>
+<li>Answer modes from a quick search to a deeper research run</li>
+<li>Discover: a news feed by topic</li>
+<li>Library: your past threads, stored only on the device</li>
+<li>Export a thread as text, Markdown or PDF</li>
+<li>Light and dark themes</li>
+</ul>
+
+<b>Account</b>
+The app needs your own Exa account or Exa API key. Sign in with Exa (opens Exa's sign-in page in your browser) or paste an API key. Requests go directly from your device to Exa; the app has no server of its own, no analytics and no ads.
+
+This app is not affiliated with, endorsed by or supported by Exa. Exa's service is proprietary and is used under Exa's own terms; usage may cost Exa credits.
