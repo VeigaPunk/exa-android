@@ -1,8 +1,8 @@
 package com.exaapk.app.data.exa.mcp
 
 import com.exaapk.app.core.ExaException
-import com.exaapk.app.ui.thread.Citations
 import com.exaapk.app.core.Source
+import com.exaapk.app.data.exa.CitationMarkers
 import kotlin.time.TimeMark
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -71,7 +71,7 @@ internal sealed interface AgentOutcome {
             }
             if (cited.isEmpty()) return Completed(answer, grounded.distinctBy { SearchResults.normalizeUrl(it.url) }, related)
             // A number past the end of `sources` never had a source: it stays as plain text.
-            val renumbered = Citations.renumber(answer) { n -> if (n > positions.size) n else positions[n - 1] }
+            val renumbered = CitationMarkers.renumber(answer) { n -> if (n > positions.size) n else positions[n - 1] }
             return Completed(renumbered, cited, related)
         }
 
