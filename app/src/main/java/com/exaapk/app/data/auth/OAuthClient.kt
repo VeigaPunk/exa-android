@@ -25,7 +25,7 @@ internal const val EXA_ISSUER = "https://auth.exa.ai"
 internal const val REDIRECT_URI = "com.exaapk.app:/oauth2redirect"
 internal const val MCP_RESOURCE = "https://mcp.exa.ai/mcp"
 internal const val OAUTH_SCOPE = "mcp:tools"
-internal const val CLIENT_NAME = "Exa for Android"
+internal const val CLIENT_NAME = "Exa for Android (unofficial)"
 
 /** Endpoints of the authorization server; metadata values win over the issuer-derived defaults. */
 internal data class ServerMetadata(

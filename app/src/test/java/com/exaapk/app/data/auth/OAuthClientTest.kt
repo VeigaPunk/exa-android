@@ -88,7 +88,7 @@ class OAuthClientTest {
         val body = testJson.parseToJsonElement(request.body!!.utf8()).jsonObject
         assertEquals(
             buildJsonObject {
-                put("client_name", JsonPrimitive("Exa for Android"))
+                put("client_name", JsonPrimitive("Exa for Android (unofficial)"))
                 put("redirect_uris", JsonArray(listOf(JsonPrimitive("com.exaapk.app:/oauth2redirect"))))
                 put("grant_types", JsonArray(listOf(JsonPrimitive("authorization_code"), JsonPrimitive("refresh_token"))))
                 put("response_types", JsonArray(listOf(JsonPrimitive("code"))))
