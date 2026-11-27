@@ -3,6 +3,10 @@ package com.exaapk.app.data.exa.mcp
 import android.util.Log
 import com.exaapk.app.core.ExaException
 import com.exaapk.app.data.exa.LONG_CALL_READ_TIMEOUT
+import com.exaapk.app.data.exa.MAX_RESPONSE_BYTES
+import com.exaapk.app.data.exa.ResponseTooLargeException
+import com.exaapk.app.data.exa.readCappedLine
+import com.exaapk.app.data.exa.readTextCapped
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -340,11 +344,13 @@ internal class McpClient(
             if (response.body.contentType()?.subtype == "event-stream") {
                 readEvents(response.body.source(), expectId, onProgress)
             } else {
-                match(json.parseToJsonElement(response.body.string()), expectId, onProgress)
+                match(json.parseToJsonElement(response.body.readTextCapped()), expectId, onProgress)
             }
         } catch (e: SerializationException) {
             throw McpErrors.unreadable(e)
         } catch (e: IllegalArgumentException) {
+            throw McpErrors.unreadable(e)
+        } catch (e: ResponseTooLargeException) {
             throw McpErrors.unreadable(e)
         }
         return Reply(newSessionId, message ?: throw McpErrors.endedEarly())
@@ -354,7 +360,7 @@ internal class McpClient(
     private fun readEvents(source: BufferedSource, expectId: Long, onProgress: ((String) -> Unit)?): JsonObject? {
         val data = StringBuilder()
         while (true) {
-            val line = source.readUtf8Line()
+            val line = source.readCappedLine()
             if (line.isNullOrEmpty()) {
                 if (data.isNotEmpty()) {
                     match(json.parseToJsonElement(data.toString()), expectId, onProgress)?.let { return it }
@@ -364,8 +370,10 @@ internal class McpClient(
                 continue
             }
             if (line.startsWith(':') || line.substringBefore(':') != "data") continue
+            val value = line.substringAfter(':', "").removePrefix(" ")
+            if (data.length + value.length > MAX_RESPONSE_BYTES) throw ResponseTooLargeException()
             if (data.isNotEmpty()) data.append('\n')
-            data.append(line.substringAfter(':', "").removePrefix(" "))
+            data.append(value)
         }
     }
 

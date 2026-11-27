@@ -1,6 +1,7 @@
 package com.exaapk.app.data.exa.mcp
 
 import com.exaapk.app.core.ExaException
+import com.exaapk.app.data.exa.MAX_RESPONSE_BYTES
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineStart
@@ -118,6 +119,7 @@ class McpClientTest {
     fun aRedirectDoesNotCarryTheBearerTokenToAnotherHost() = runBlocking {
         val elsewhere = MockWebServer().apply { start() }
         try {
+            elsewhere.enqueue(MockResponse.Builder().code(200).body("{}").build())
             server.intercept = { MockResponse.Builder().code(307).setHeader("Location", elsewhere.url("/steal").toString()).build() }
 
             val failure = runCatching { client().tools() }.exceptionOrNull() as ExaException
@@ -127,5 +129,17 @@ class McpClientTest {
         } finally {
             elsewhere.close()
         }
+    }
+
+    @Test
+    fun anOversizedSseEventFailsAsAServerError() = runBlocking {
+        server.intercept = { rpc ->
+            val payload = """{"result":{"tools":[],"padding":"${"x".repeat((MAX_RESPONSE_BYTES + 1).toInt())}"},"jsonrpc":"2.0","id":${rpc.id}}"""
+            MockResponse.Builder().setHeader("Content-Type", "text/event-stream").body("event: message\ndata: $payload\n\n").build()
+        }
+
+        val failure = runCatching { client().tools() }.exceptionOrNull() as ExaException
+
+        assertEquals(ExaException.Kind.SERVER, failure.kind)
     }
 }

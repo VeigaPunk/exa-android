@@ -13,6 +13,7 @@ import com.exaapk.app.core.Focus
 import com.exaapk.app.core.SearchMode
 import com.exaapk.app.core.Session
 import com.exaapk.app.core.Turn
+import com.exaapk.app.data.exa.MAX_RESPONSE_BYTES
 import java.io.IOException
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -554,6 +555,20 @@ class ApiExaBackendTest {
             assertEquals(0, elsewhere.requestCount)
         } finally {
             elsewhere.close()
+        }
+    }
+
+    @Test
+    fun anOversizedSseEventFailsAsAServerError() = runTest {
+        val payload = """{"choices":[{"index":0,"delta":{"content":"Hi"}}],"padding":"${"x".repeat((MAX_RESPONSE_BYTES + 1).toInt())}"}"""
+        server.enqueue(sseResponse("data: $payload\n\ndata: [DONE]\n\n"))
+        server.enqueue(errorResponse(500))
+
+        backend().ask(askRequest()).test {
+            assertEquals(AnswerEvent.Status("Searching the web"), awaitItem())
+            val failure = awaitError() as ExaException
+            assertEquals(ExaException.Kind.SERVER, failure.kind)
+            assertEquals("Exa had a server error. Try again in a moment.", failure.message)
         }
     }
 

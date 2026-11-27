@@ -11,10 +11,14 @@ import com.exaapk.app.core.ExaException
 import com.exaapk.app.core.Focus
 import com.exaapk.app.core.SearchMode
 import com.exaapk.app.core.Source
-import com.exaapk.app.data.exa.publishedInstant
-import com.exaapk.app.data.exa.isWebUrl
 import com.exaapk.app.data.exa.AnswerLanguage
 import com.exaapk.app.data.exa.LONG_CALL_READ_TIMEOUT
+import com.exaapk.app.data.exa.MAX_RESPONSE_BYTES
+import com.exaapk.app.data.exa.ResponseTooLargeException
+import com.exaapk.app.data.exa.isWebUrl
+import com.exaapk.app.data.exa.publishedInstant
+import com.exaapk.app.data.exa.readCappedLine
+import com.exaapk.app.data.exa.readTextCapped
 import java.io.IOException
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -107,7 +111,7 @@ class ApiExaBackend(
                 })
             }.toString()
             val items = withApiKeyRequest(keyedHttp, SEARCH_PATH, body, ACCEPT_JSON) { response ->
-                parseSearchResults(response.body.string())
+                parseSearchResults(response.body.readTextCapped())
             }
             items.sortedWith(compareByDescending { publishedInstant(it.publishedDate) ?: Instant.MIN })
         } catch (error: Exception) {
@@ -173,7 +177,7 @@ class ApiExaBackend(
                     put("outputSchema", relatedOutputSchema())
                 }.toString()
                 withApiKeyRequest(keyedHttp, ANSWER_PATH, body, ACCEPT_JSON) { response ->
-                    parseRelatedQuestions(response.body.string())
+                    parseRelatedQuestions(response.body.readTextCapped())
                 }
             }
         } catch (cancelled: CancellationException) {
@@ -280,28 +284,33 @@ class ApiExaBackend(
         onPayload: suspend (String) -> Unit,
     ) {
         val data = StringBuilder()
-        while (true) {
-            currentCoroutineContext().ensureActive()
-            val line = source.readUtf8Line() ?: break
-            if (line.isEmpty()) {
-                if (data.isNotEmpty()) {
-                    val payload = data.toString()
-                    data.setLength(0)
-                    if (payload == "[DONE]") return
-                    onPayload(payload)
+        try {
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val line = source.readCappedLine() ?: break
+                if (line.isEmpty()) {
+                    if (data.isNotEmpty()) {
+                        val payload = data.toString()
+                        data.setLength(0)
+                        if (payload == "[DONE]") return
+                        onPayload(payload)
+                    }
+                    continue
                 }
-                continue
+                if (line.startsWith(":")) continue
+                val colon = line.indexOf(':')
+                val field = if (colon >= 0) line.substring(0, colon) else line
+                if (field != "data") continue
+                var value = if (colon >= 0) line.substring(colon + 1) else ""
+                if (value.startsWith(' ')) value = value.substring(1)
+                if (data.length + value.length > MAX_RESPONSE_BYTES) throw ResponseTooLargeException()
+                if (data.isNotEmpty()) data.append('\n')
+                data.append(value)
             }
-            if (line.startsWith(":")) continue
-            val colon = line.indexOf(':')
-            val field = if (colon >= 0) line.substring(0, colon) else line
-            if (field != "data") continue
-            var value = if (colon >= 0) line.substring(colon + 1) else ""
-            if (value.startsWith(' ')) value = value.substring(1)
-            if (data.isNotEmpty()) data.append('\n')
-            data.append(value)
+            if (data.isNotEmpty() && data.toString() != "[DONE]") onPayload(data.toString())
+        } catch (_: ResponseTooLargeException) {
+            throw ExaException(ExaException.Kind.SERVER, SERVER_MESSAGE)
         }
-        if (data.isNotEmpty() && data.toString() != "[DONE]") onPayload(data.toString())
     }
     private fun citationSource(element: JsonElement): Source? {
         val citation = element as? JsonObject ?: return null
@@ -334,7 +343,7 @@ class ApiExaBackend(
 
     private fun httpFailure(response: Response): ExaException {
         val errorText = try {
-            parseErrorText(response.body.string())
+            parseErrorText(response.body.readTextCapped())
         } catch (_: IOException) {
             null
         }
@@ -455,6 +464,7 @@ class ApiExaBackend(
     private fun mapFailure(error: Throwable): Throwable = when {
         error is CancellationException -> error
         error is ExaException -> error
+        error is ResponseTooLargeException -> ExaException(ExaException.Kind.SERVER, SERVER_MESSAGE)
         error is IOException -> networkFailure(error)
         else -> ExaException(ExaException.Kind.UNKNOWN, UNKNOWN_MESSAGE, error)
     }
