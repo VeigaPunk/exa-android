@@ -1,5 +1,6 @@
 package com.exaapk.app.ui.discover
 
+import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.exaapk.app.core.AppSettings
 import com.exaapk.app.core.DiscoverItem
@@ -32,7 +33,7 @@ class DiscoverViewModelTest {
     private val engine = FakeEngine { "t-9" }
     private val settings = FakeSettings(AppSettings(defaultMode = SearchMode.FAST))
 
-    private fun viewModel() = DiscoverViewModel(backend, engine, settings)
+    private fun viewModel(saved: SavedStateHandle = SavedStateHandle()) = DiscoverViewModel(backend, engine, settings, saved)
 
     @Test
     fun showsLoadingThenStories() = runTest {
@@ -64,6 +65,18 @@ class DiscoverViewModelTest {
         vm.refresh()
         assertNull(vm.state.value.feed.error)
         assertEquals(1, vm.state.value.feed.items?.size)
+    }
+
+    @Test
+    fun selectedTopicIsRestoredFromSavedStateAndLoadsFirst() = runTest {
+        val saved = SavedStateHandle()
+        viewModel(saved).selectTopic(DiscoverTopic.TECH)
+        backend.discoverCalls.clear()
+
+        val restored = viewModel(saved)
+        assertEquals(DiscoverTopic.TECH, restored.state.value.topic)
+        assertEquals(listOf(DiscoverTopic.TECH), backend.discoverCalls)
+        assertEquals("Tech & Science story 1", restored.state.value.feed.items?.first()?.title)
     }
 
     @Test
