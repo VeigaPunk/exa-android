@@ -355,7 +355,7 @@ internal fun SignInContent(
     }
 }
 
-/** Full-width 52dp pill: [filled] is the inverse (text-colour) primary, otherwise a quiet outlined secondary. */
+/** Full-width pill, 52dp unless large text needs more: [filled] is the inverse (text-colour) primary, otherwise a quiet outlined secondary. */
 @Composable
 private fun PillButton(
     label: String,
@@ -379,9 +379,9 @@ private fun PillButton(
             }
         }
         Spacer(Modifier.size(12.dp))
-        Text(label, style = MaterialTheme.typography.titleSmall)
+        Text(label, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
     }
-    val modifier = Modifier.fillMaxWidth().height(52.dp)
+    val modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
     if (filled) {
         Button(
             onClick = onClick,
@@ -544,7 +544,7 @@ internal fun ApiKeySheetContent(
         Button(
             onClick = onSubmit,
             enabled = !busy,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
             shape = CircleShape,
         ) {
             if (busy) {
