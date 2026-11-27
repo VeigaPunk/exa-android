@@ -31,8 +31,18 @@ internal interface BrowserSession {
  * Opens the sign-in page in a Custom Tab (or the default browser when no Custom Tabs provider is
  * installed) and notices when the launching activity is resumed again.
  */
-internal class CustomTabsBrowserSession(private val activity: Activity) : BrowserSession {
+internal class CustomTabsBrowserSession(activity: Activity) : BrowserSession {
 
+    private val application = activity.application
+    private val activityClass = activity.javaClass
+
+    /**
+     * The activity the tab is launched from, so the tab stays in the app's task. Replaced when the
+     * activity is recreated and dropped when it is destroyed: a rotation while the tab is open must
+     * not keep the destroyed activity alive until the user comes back.
+     */
+    private var launcher: Activity? = activity
+    private var opened = false
     private val returned = CompletableDeferred<Unit>()
 
     private val callbacks = object : Application.ActivityLifecycleCallbacks {
@@ -40,23 +50,34 @@ internal class CustomTabsBrowserSession(private val activity: Activity) : Browse
 
         // Matched by class: the activity may be recreated (rotation, theme change) while the tab is open.
         override fun onActivityPaused(a: Activity) {
-            if (a.javaClass == activity.javaClass) left = true
+            if (opened && a.javaClass == activityClass) left = true
         }
 
         override fun onActivityResumed(a: Activity) {
-            if (left && a.javaClass == activity.javaClass) returned.complete(Unit)
+            if (left && a.javaClass == activityClass) returned.complete(Unit)
         }
 
-        override fun onActivityCreated(a: Activity, savedInstanceState: Bundle?) = Unit
+        override fun onActivityCreated(a: Activity, savedInstanceState: Bundle?) {
+            if (a.javaClass == activityClass) launcher = a
+        }
+
+        override fun onActivityDestroyed(a: Activity) {
+            if (a === launcher) launcher = null
+        }
+
         override fun onActivityStarted(a: Activity) = Unit
         override fun onActivityStopped(a: Activity) = Unit
         override fun onActivitySaveInstanceState(a: Activity, outState: Bundle) = Unit
-        override fun onActivityDestroyed(a: Activity) = Unit
+    }
+
+    init {
+        application.registerActivityLifecycleCallbacks(callbacks)
     }
 
     override suspend fun open(url: String) = withContext(Dispatchers.Main.immediate) {
-        activity.application.registerActivityLifecycleCallbacks(callbacks)
-        if (!openInBrowser(activity, url)) {
+        opened = true
+        // No live activity (it finished while the sign-in page was prepared): the tab gets its own task.
+        if (!openInBrowser(launcher ?: application, url)) {
             close()
             throw ExaException(ExaException.Kind.UNKNOWN, "No browser is available to sign in.")
         }
@@ -65,7 +86,7 @@ internal class CustomTabsBrowserSession(private val activity: Activity) : Browse
     override suspend fun awaitReturn() = returned.await()
 
     override fun close() {
-        activity.application.unregisterActivityLifecycleCallbacks(callbacks)
+        application.unregisterActivityLifecycleCallbacks(callbacks)
     }
 }
 

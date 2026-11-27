@@ -95,6 +95,7 @@ import com.exaapk.app.data.auth.openInBrowser
 import com.exaapk.app.ui.components.ErrorNotice
 import com.exaapk.app.ui.components.ExaWordmark
 import com.exaapk.app.ui.theme.ExaTheme
+import java.lang.ref.WeakReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -131,9 +132,12 @@ internal class SignInViewModel(private val auth: AuthRepository) : ViewModel() {
         busy = method
         error = null
         (auth as? AuthRepositoryImpl)?.dismissRedirectFailure()
+        // Weak: this coroutine waits out the whole browser round trip and must not keep an
+        // activity that a rotation has destroyed meanwhile. It starts at once, while it is alive.
+        val launcher = WeakReference(activity)
         viewModelScope.launch {
             try {
-                auth.signInWithExaAccount(activity)
+                auth.signInWithExaAccount(launcher.get() ?: return@launch)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ExaException) {
