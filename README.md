@@ -308,6 +308,12 @@ not reuse Exa's or Perplexity's logo artwork.
 
 ## License
 
-The app's source is under the [MIT License](LICENSE). JetBrains Mono is under the SIL
-Open Font License 1.1 (see Design above). Exa's API and MCP server are used under
-Exa's own terms with the credential you sign in with.
+The app's source is under the [MIT License](LICENSE). The APK also contains
+third-party libraries under the Apache License 2.0 (AndroidX and Jetpack Compose,
+Kotlin and kotlinx, OkHttp, Okio, Coil, the Markdown renderer and others) and the
+protobuf-lite runtime inside AndroidX DataStore under the BSD 3-Clause License, and
+the JetBrains Mono font under the SIL Open Font License 1.1 (see Design above). Each
+component, its licence and the full licence texts are listed in
+[`THIRD_PARTY_NOTICES.txt`](app/src/main/assets/licenses/THIRD_PARTY_NOTICES.txt).
+Exa's API and MCP server are used under Exa's own terms with the credential you sign
+in with.
