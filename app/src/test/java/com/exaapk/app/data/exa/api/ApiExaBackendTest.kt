@@ -542,6 +542,22 @@ class ApiExaBackendTest {
     }
 
     @Test
+    fun aRedirectDoesNotCarryTheApiKeyToAnotherHost() = runTest {
+        val elsewhere = MockWebServer().apply { start() }
+        try {
+            elsewhere.enqueue(jsonResponse("""{"results":[{"title":"Leak","url":"https://news.example/leak"}]}"""))
+            server.enqueue(MockResponse.Builder().code(307).setHeader("Location", elsewhere.url("/steal").toString()).build())
+
+            val failure = runCatching { backend().discover(DiscoverTopic.TOP) }.exceptionOrNull() as ExaException
+
+            assertEquals(ExaException.Kind.SERVER, failure.kind)
+            assertEquals(0, elsewhere.requestCount)
+        } finally {
+            elsewhere.close()
+        }
+    }
+
+    @Test
     fun bearerCredentialFailsWithoutNetwork() = runTest {
         auth.current = Credential.Bearer("oauth-token")
 

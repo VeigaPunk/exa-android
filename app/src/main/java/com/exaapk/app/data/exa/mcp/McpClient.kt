@@ -82,10 +82,18 @@ internal class McpClient(
     private val endpoint: HttpUrl,
     private val tokens: AccessTokens,
 ) {
-    private val requestClient = http.newBuilder().readTimeout(60, TimeUnit.SECONDS).build()
+    private val requestClient = http.newBuilder()
+        .readTimeout(60, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
 
     /** agent_run holds a call open for the server's call window and streams progress meanwhile. */
-    private val longClient = http.newBuilder().readTimeout(LONG_CALL_READ_TIMEOUT).build()
+    private val longClient = http.newBuilder()
+        .readTimeout(LONG_CALL_READ_TIMEOUT)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
 
     private val ids = AtomicLong()
     private val sessionLock = Mutex()

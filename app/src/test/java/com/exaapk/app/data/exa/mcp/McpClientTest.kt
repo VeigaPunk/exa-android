@@ -1,5 +1,6 @@
 package com.exaapk.app.data.exa.mcp
 
+import com.exaapk.app.core.ExaException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineStart
@@ -12,6 +13,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
 import okhttp3.Call
 import okhttp3.EventListener
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -110,5 +112,20 @@ class McpClientTest {
             server.toolCalls(WEB_SEARCH).map { it.headers["Authorization"] },
         )
         assertFalse("forced refreshes: $forcedRefreshes", forcedRefreshes.any { it })
+    }
+
+    @Test
+    fun aRedirectDoesNotCarryTheBearerTokenToAnotherHost() = runBlocking {
+        val elsewhere = MockWebServer().apply { start() }
+        try {
+            server.intercept = { MockResponse.Builder().code(307).setHeader("Location", elsewhere.url("/steal").toString()).build() }
+
+            val failure = runCatching { client().tools() }.exceptionOrNull() as ExaException
+
+            assertEquals(ExaException.Kind.SERVER, failure.kind)
+            assertEquals(0, elsewhere.requestCount)
+        } finally {
+            elsewhere.close()
+        }
     }
 }

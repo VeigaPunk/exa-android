@@ -71,6 +71,14 @@ class ApiExaBackend(
      */
     private val streamingHttp: OkHttpClient = http.newBuilder()
         .readTimeout(streamReadTimeout)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
+
+    /** Keyed requests never follow a redirect: `x-api-key` is not stripped cross-host. */
+    private val keyedHttp: OkHttpClient = http.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
         .build()
 
     override fun ask(request: AskRequest): Flow<AnswerEvent> = channelFlow {
@@ -98,7 +106,7 @@ class ApiExaBackend(
                     })
                 })
             }.toString()
-            val items = withApiKeyRequest(http, SEARCH_PATH, body, ACCEPT_JSON) { response ->
+            val items = withApiKeyRequest(keyedHttp, SEARCH_PATH, body, ACCEPT_JSON) { response ->
                 parseSearchResults(response.body.string())
             }
             items.sortedWith(compareByDescending { publishedInstant(it.publishedDate) ?: Instant.MIN })
@@ -164,7 +172,7 @@ class ApiExaBackend(
                     put("model", "exa-fast")
                     put("outputSchema", relatedOutputSchema())
                 }.toString()
-                withApiKeyRequest(http, ANSWER_PATH, body, ACCEPT_JSON) { response ->
+                withApiKeyRequest(keyedHttp, ANSWER_PATH, body, ACCEPT_JSON) { response ->
                     parseRelatedQuestions(response.body.string())
                 }
             }
@@ -334,6 +342,7 @@ class ApiExaBackend(
             401 -> unauthorizedFailure()
             402 -> ExaException(ExaException.Kind.OUT_OF_CREDITS, OUT_OF_CREDITS_MESSAGE)
             429 -> ExaException(ExaException.Kind.RATE_LIMITED, RATE_LIMITED_MESSAGE)
+            in 300..399 -> ExaException(ExaException.Kind.SERVER, SERVER_MESSAGE)
             in 500..599 -> ExaException(ExaException.Kind.SERVER, SERVER_MESSAGE)
             else -> ExaException(ExaException.Kind.UNKNOWN, errorText ?: UNKNOWN_MESSAGE)
         }

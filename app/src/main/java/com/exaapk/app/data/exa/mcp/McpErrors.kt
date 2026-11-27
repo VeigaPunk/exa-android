@@ -24,6 +24,7 @@ internal object McpErrors {
         code == 402 -> ExaException(Kind.OUT_OF_CREDITS, OUT_OF_CREDITS)
         code == 403 -> ExaException(Kind.UNAUTHORIZED, "Exa refused access for this account. Sign in again.")
         code == 429 -> ExaException(Kind.RATE_LIMITED, RATE_LIMITED)
+        code in 300..399 -> ExaException(Kind.SERVER, SERVER)
         code >= 500 -> ExaException(Kind.SERVER, SERVER)
         else -> ExaException(Kind.UNKNOWN, rejected(detail) ?: "Exa couldn't handle the request (HTTP $code).")
     }
