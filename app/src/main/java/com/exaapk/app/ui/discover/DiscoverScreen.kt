@@ -1,6 +1,5 @@
 package com.exaapk.app.ui.discover
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
@@ -115,13 +114,26 @@ fun DiscoverScreen(container: AppContainer, onOpenThread: (String) -> Unit, onOp
         onRefresh = viewModel::refresh,
         onOpenStory = viewModel::openStory,
         onOpenArticle = { url ->
-            if (!openArticle(context, url, colors)) viewModel.showActionError("No app on this device can open web links.")
+            when {
+                !isWebUrl(url) -> viewModel.showActionError("This story's link can't be opened.")
+                !openArticle(context, url, colors) -> viewModel.showActionError("No app on this device can open web links.")
+            }
         },
         onDismissError = viewModel::dismissActionError,
         nowMillis = nowMillis,
         auth = auth,
         onAccount = onOpenSettings,
     )
+}
+
+/**
+ * Story links come from search results; only web pages are opened, never other apps' deep links
+ * or local files.
+ */
+private fun isWebUrl(url: String): Boolean {
+    val uri = url.toUri()
+    val scheme = uri.scheme?.lowercase()
+    return (scheme == "https" || scheme == "http") && !uri.host.isNullOrEmpty()
 }
 
 /** Opens [url] in a Custom Tab tinted like the app. Returns false when nothing can show it. */
@@ -135,7 +147,8 @@ private fun openArticle(context: Context, url: String, colors: ExaColors): Boole
     return try {
         intent.launchUrl(context, url.toUri())
         true
-    } catch (e: ActivityNotFoundException) {
+    } catch (_: RuntimeException) {
+        // Not only ActivityNotFoundException: a browser that refuses the intent must not crash the tap.
         false
     }
 }
