@@ -168,6 +168,10 @@ internal class SignInViewModel(private val auth: AuthRepository) : ViewModel() {
         }
         busy = SignInMethod.API_KEY
         keyError = null
+        // A failed account sign-in is stale once another route is tried; the activity-scoped
+        // ViewModel would otherwise show it again after the next sign-out.
+        error = null
+        (auth as? AuthRepositoryImpl)?.dismissRedirectFailure()
         viewModelScope.launch {
             try {
                 auth.signInWithApiKey(key)

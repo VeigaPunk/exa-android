@@ -24,7 +24,8 @@ class SignInViewModelTest {
     private class FakeAuth(private val accepts: String) : AuthRepository {
         val tried = mutableListOf<String>()
         override val state: StateFlow<AuthState> = MutableStateFlow(AuthState.SignedOut)
-        override suspend fun signInWithExaAccount(activity: Activity): Session.ExaAccount = error("unused")
+        override suspend fun signInWithExaAccount(activity: Activity): Session.ExaAccount =
+            throw ExaException(ExaException.Kind.NETWORK, "No internet connection.")
         override suspend fun signInWithApiKey(key: String): Session.ApiKey {
             tried += key
             if (key != accepts) throw ExaException(ExaException.Kind.UNAUTHORIZED, "Exa didn't accept that API key.")
@@ -64,5 +65,19 @@ class SignInViewModelTest {
         vm.signInWithKey()
         assertFalse(vm.keySheetOpen)
         assertEquals("", vm.key)
+    }
+
+    @Test
+    fun aKeySignInClearsAnEarlierAccountSignInError() = runTest {
+        val vm = SignInViewModel(FakeAuth(accepts = "good"))
+        vm.signInWithExa(Activity(), SignInMethod.GOOGLE)
+        assertEquals("No internet connection.", vm.error)
+
+        vm.openKeySheet()
+        vm.onKeyChange("good")
+        vm.signInWithKey()
+        assertFalse(vm.keySheetOpen)
+        // The ViewModel outlives the sign-in; after a later sign-out the old error must not return.
+        assertNull(vm.error)
     }
 }
