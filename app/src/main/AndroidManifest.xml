@@ -38,7 +38,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Receives the Exa OAuth redirect com.exaapk.app:/oauth2redirect (owned by slice auth). -->
+        <!-- Receives the Exa OAuth redirect com.exaapk.app:/oauth2redirect. -->
         <activity
             android:name=".data.auth.OAuthRedirectActivity"
             android:exported="true"

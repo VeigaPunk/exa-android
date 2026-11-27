@@ -66,8 +66,8 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 what F-Droid's build server needs.
 
 `local.properties` is git-ignored; use the `ANDROID_HOME` environment variable.
-`gradle.properties` keeps each build small (2.5 GB heap, in-process Kotlin compiler,
-2-minute daemon idle timeout) so several worktrees can build at once.
+`gradle.properties` keeps a build's memory use small (2.5 GB heap, in-process Kotlin
+compiler, 2-minute daemon idle timeout).
 
 Toolchain: Gradle 9.6.1 (wrapper), AGP 9.5.2 with built-in Kotlin, Kotlin 2.4.21.
 
@@ -272,17 +272,17 @@ the Agent run for it, so a stopped Research run can keep using credits on Exa's 
 ```
 app/src/main/java/com/exaapk/app/
   ExaApp.kt, MainActivity.kt, AppContainer.kt   app entry, manual DI
-  core/Models.kt, core/Contracts.kt             shared models and interfaces (frozen)
+  core/Models.kt, core/Contracts.kt             shared models and interfaces
   ui/theme/                                     ExaTheme, ExaTheme.colors, JetBrains Mono typography
   ui/components/                                AskBar, Favicon, ExaWordmark, ErrorNotice, Skeleton
   ui/nav/                                       AppNavHost (auth gating, tabs, routes), LocalAppContainer
   data/exa/RoutingBackend.kt                    picks the API or MCP backend per request
-  data/exa/api/                                 slice api:    ApiExaBackend (api.exa.ai)
-  data/exa/mcp/                                 slice mcp:    McpExaBackend (mcp.exa.ai)
+  data/exa/api/                                 ApiExaBackend (api.exa.ai)
+  data/exa/mcp/                                 McpExaBackend (mcp.exa.ai)
   data/auth/, data/settings/,
-  ui/auth/, ui/settings/                        slice auth:   OAuth + API key sign-in, settings
-  data/threads/, ui/thread/                     slice thread: thread storage, answer engine, thread screen
-  ui/home/, ui/discover/, ui/library/           slice home:   Home, Discover, Library tabs
+  ui/auth/, ui/settings/                        OAuth + API key sign-in, settings
+  data/threads/, ui/thread/                     thread storage, answer engine, thread screen
+  ui/home/, ui/discover/, ui/library/           Home, Discover, Library tabs
 app/src/test/java/com/exaapk/app/               unit tests, same sub-paths as main
 ```
 

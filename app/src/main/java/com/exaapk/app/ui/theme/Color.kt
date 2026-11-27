@@ -5,7 +5,7 @@ import androidx.compose.ui.graphics.Color
 
 /**
  * Extra design tokens beyond the Material 3 colour scheme. Read them with `ExaTheme.colors`;
- * slices never hard-code colours.
+ * screens never hard-code colours.
  *
  * Surfaces, from lowest to highest: `MaterialTheme.colorScheme.background` (page) →
  * [surfaceSunken] (wells, inline code, pressed rows) → [surfaceRaised] (cards, ask bar, sheets).
