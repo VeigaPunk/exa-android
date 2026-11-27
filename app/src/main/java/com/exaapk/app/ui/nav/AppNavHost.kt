@@ -1,5 +1,6 @@
 package com.exaapk.app.ui.nav
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -41,6 +42,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -51,7 +54,12 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -135,27 +143,45 @@ private fun SignedInNavHost(container: AppContainer) {
     val openThread: (String) -> Unit = { id -> nav.navigate(Routes.thread(id)) { launchSingleTop = true } }
     val openSettings: () -> Unit = { nav.navigate(Routes.SETTINGS) { launchSingleTop = true } }
 
-    NavHost(
-        navController = nav,
-        startDestination = Routes.TABS,
-        enterTransition = { slideIntoContainer(SlideDirection.Start, tween(280), initialOffset = { it / 4 }) + fadeIn(tween(280)) },
-        exitTransition = { fadeOut(tween(180)) },
-        popEnterTransition = { fadeIn(tween(220)) },
-        popExitTransition = { slideOutOfContainer(SlideDirection.End, tween(240), targetOffset = { it / 4 }) + fadeOut(tween(200)) },
-    ) {
-        composable(Routes.TABS) {
-            TabShell(container, onOpenThread = openThread, onOpenSettings = openSettings)
-        }
-        // Back is ignored once the entry stops being resumed: a second tap during the pop animation
-        // would otherwise pop the tab shell too and leave an empty screen.
-        composable(Routes.THREAD, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
-            val id = requireNotNull(entry.arguments?.getString("id"))
-            ThreadScreen(container, threadId = id, onBack = dropUnlessResumed { nav.popBackStack() }, onOpenThread = openThread)
-        }
-        composable(Routes.SETTINGS) {
-            SettingsScreen(container, onBack = dropUnlessResumed { nav.popBackStack() })
+    // The stack's ViewModels live in their own store, kept across rotation. Leaving composition
+    // (sign-out) does not pop the entries, so the store is cleared here or every sign-in would
+    // leave another set of screens' ViewModels running.
+    val store = viewModel { SignedInStore() }
+    val activity = LocalActivity.current
+    DisposableEffect(store) {
+        onDispose { if (activity?.isChangingConfigurations != true) store.viewModelStore.clear() }
+    }
+
+    CompositionLocalProvider(LocalViewModelStoreOwner provides store) {
+        NavHost(
+            navController = nav,
+            startDestination = Routes.TABS,
+            enterTransition = { slideIntoContainer(SlideDirection.Start, tween(280), initialOffset = { it / 4 }) + fadeIn(tween(280)) },
+            exitTransition = { fadeOut(tween(180)) },
+            popEnterTransition = { fadeIn(tween(220)) },
+            popExitTransition = { slideOutOfContainer(SlideDirection.End, tween(240), targetOffset = { it / 4 }) + fadeOut(tween(200)) },
+        ) {
+            composable(Routes.TABS) {
+                TabShell(container, onOpenThread = openThread, onOpenSettings = openSettings)
+            }
+            // Back is ignored once the entry stops being resumed: a second tap during the pop animation
+            // would otherwise pop the tab shell too and leave an empty screen.
+            composable(Routes.THREAD, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+                val id = requireNotNull(entry.arguments?.getString("id"))
+                ThreadScreen(container, threadId = id, onBack = dropUnlessResumed { nav.popBackStack() }, onOpenThread = openThread)
+            }
+            composable(Routes.SETTINGS) {
+                SettingsScreen(container, onBack = dropUnlessResumed { nav.popBackStack() })
+            }
         }
     }
+}
+
+/** Owner of the signed-in stack's ViewModels; survives configuration changes with the activity. */
+private class SignedInStore : ViewModel(), ViewModelStoreOwner {
+    override val viewModelStore = ViewModelStore()
+
+    override fun onCleared() = viewModelStore.clear()
 }
 
 private enum class Tab(val route: String, val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {
