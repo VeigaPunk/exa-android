@@ -93,6 +93,11 @@ the top of this file always resolves to the latest one. To cut a release:
 The signing key is not in this repository. Losing it means no further updates to
 installed copies, so it is kept, with its password, in a backup outside the build host.
 
+The release APK is built to be reproducible from its tag: check out the tag, run
+`./gradlew :app:assembleRelease` without `keystore.properties`, and compare with
+`apksigcopier compare exa-android.apk --unsigned app/build/outputs/apk/release/app-release-unsigned.apk`
+(`apksigcopier` is on PyPI).
+
 ### Why some libraries are not the newest release
 
 compileSdk is held at 36 on purpose (android-37 is not installed on the build host).

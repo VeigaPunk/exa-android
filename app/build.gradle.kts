@@ -50,6 +50,8 @@ android {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
+            // No checkout commit in the APK, so a build from the release tag matches the published one.
+            vcsInfo { include = false }
         }
         create("fixture") {
             // The release build plus the fixture interceptor (src/fixture), so a fixture run
