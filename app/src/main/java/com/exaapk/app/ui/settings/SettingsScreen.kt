@@ -107,7 +107,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val LICENSE_ASSET = "licenses/JetBrainsMono-OFL.txt"
+private const val FONT_LICENSE_ASSET = "licenses/JetBrainsMono-OFL.txt"
+private const val NOTICES_ASSET = "licenses/THIRD_PARTY_NOTICES.txt"
 
 internal class SettingsViewModel(
     private val auth: AuthRepository,
@@ -588,15 +589,16 @@ private fun ConfirmDialog(title: String, text: String, confirmLabel: String, onC
     )
 }
 
-/** The bundled font's licence (the only third-party asset that ships its licence text). */
+/** The notices for the app and the libraries built into it, then the bundled font's licence. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LicensesSheet(onDismiss: () -> Unit) {
     val colors = ExaTheme.colors
     val context = LocalContext.current
-    val text by produceState<String?>(null, context) {
+    val texts by produceState<Pair<String, String>?>(null, context) {
         value = withContext(Dispatchers.IO) {
-            context.assets.open(LICENSE_ASSET).bufferedReader().use { it.readText() }
+            fun asset(name: String) = context.assets.open(name).bufferedReader().use { it.readText() }
+            asset(NOTICES_ASSET) to asset(FONT_LICENSE_ASSET)
         }
     }
     ModalBottomSheet(
@@ -607,13 +609,6 @@ private fun LicensesSheet(onDismiss: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
             Text("Open-source licences", style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
             Spacer(Modifier.height(16.dp))
-            Text("JetBrains Mono", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-            Text(
-                "JetBrains Mono · patched by Nerd Fonts · SIL Open Font License 1.1",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textMuted,
-            )
-            Spacer(Modifier.height(12.dp))
         }
         Column(
             Modifier
@@ -622,18 +617,37 @@ private fun LicensesSheet(onDismiss: () -> Unit) {
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 24.dp),
         ) {
-            Text(
-                text.orEmpty(),
-                style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMono),
-                color = colors.textMuted,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.small)
-                    .background(colors.surfaceSunken)
-                    .padding(14.dp),
+            LicenseSection(
+                title = "This app and its libraries",
+                summary = "MIT · Apache License 2.0 · BSD 3-Clause",
+                text = texts?.first.orEmpty(),
+            )
+            Spacer(Modifier.height(24.dp))
+            LicenseSection(
+                title = "JetBrains Mono",
+                summary = "JetBrains Mono · patched by Nerd Fonts · SIL Open Font License 1.1",
+                text = texts?.second.orEmpty(),
             )
         }
     }
+}
+
+@Composable
+private fun LicenseSection(title: String, summary: String, text: String) {
+    val colors = ExaTheme.colors
+    Text(title, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+    Text(summary, style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+    Spacer(Modifier.height(12.dp))
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMono),
+        color = colors.textMuted,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
+            .background(colors.surfaceSunken)
+            .padding(14.dp),
+    )
 }
 
 private fun Context.appVersion(): String {
