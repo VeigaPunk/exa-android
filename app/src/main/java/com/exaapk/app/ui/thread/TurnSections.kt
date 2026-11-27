@@ -66,9 +66,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -108,7 +110,11 @@ internal fun QuestionTitle(query: String, modifier: Modifier = Modifier) {
 internal fun ProgressLine(message: String?, modifier: Modifier = Modifier) {
     val colors = ExaTheme.colors
     Row(
-        modifier.fillMaxWidth().padding(horizontal = PageMargin).padding(top = 18.dp),
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = PageMargin)
+            .padding(top = 18.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -173,10 +179,11 @@ internal fun AnswerSkeleton(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         AnswerHeader()
+        // The first line speaks for all of them, so a screen reader says "Loading" once.
         Skeleton(Modifier.fillMaxWidth().height(14.dp))
-        Skeleton(Modifier.fillMaxWidth(0.94f).height(14.dp))
-        Skeleton(Modifier.fillMaxWidth(0.86f).height(14.dp))
-        Skeleton(Modifier.fillMaxWidth(0.58f).height(14.dp))
+        Skeleton(Modifier.fillMaxWidth(0.94f).height(14.dp), contentDescription = null)
+        Skeleton(Modifier.fillMaxWidth(0.86f).height(14.dp), contentDescription = null)
+        Skeleton(Modifier.fillMaxWidth(0.58f).height(14.dp), contentDescription = null)
     }
 }
 

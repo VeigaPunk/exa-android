@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.exaapk.app.core.ThemeMode
@@ -32,9 +33,10 @@ private val SkeletonShape = RoundedCornerShape(8.dp)
 /**
  * Shimmering placeholder block for loading states. Give it a size through [modifier]
  * (e.g. `Modifier.fillMaxWidth(0.8f).height(14.dp)`); override the 8dp rounding with `clip`.
+ * Screen readers hear [contentDescription]; pass null for the other blocks of a group so it is said once.
  */
 @Composable
-fun Skeleton(modifier: Modifier = Modifier) {
+fun Skeleton(modifier: Modifier = Modifier, contentDescription: String? = "Loading") {
     val colors = ExaTheme.colors
     val progress = rememberInfiniteTransition(label = "skeleton")
         .animateFloat(
@@ -46,7 +48,7 @@ fun Skeleton(modifier: Modifier = Modifier) {
     Spacer(
         modifier
             .clip(SkeletonShape)
-            .clearAndSetSemantics { }
+            .clearAndSetSemantics { if (contentDescription != null) this.contentDescription = contentDescription }
             .drawBehind {
                 // A soft highlight band sweeps left to right, starting and ending off-block.
                 val band = size.width.coerceAtLeast(size.height * 4) * 0.6f
