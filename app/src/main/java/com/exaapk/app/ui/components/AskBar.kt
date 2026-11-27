@@ -25,11 +25,13 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.ArrowUpward
@@ -364,7 +366,8 @@ private fun <T> OptionSheet(
         contentColor = colors.textPrimary,
         scrimColor = colors.background.copy(alpha = if (colors.isDark) 0.7f else 0.5f),
     ) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+        // Scrolls so every option stays reachable in landscape and at large font sizes.
+        Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 12.dp)) {
             Text(
                 title,
                 style = MaterialTheme.typography.titleMedium,
