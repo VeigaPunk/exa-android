@@ -150,14 +150,20 @@ class AuthRepositoryImplTest {
         val repo = repo()
         val browser = FakeBrowser()
         val signIn = async { runCatching { repo.authorize(browser) } }
-        browser.opened.await()
+        val state = browser.opened.await().toHttpUrl().queryParameter("state")
 
+        // Any app or page can open the redirect URI: a wrong state is refused without ending the real request.
         repo.handleRedirect(redirect("code=stolen&state=forged"))
         val e = signIn.await().exceptionOrNull() as ExaException
 
         assertTrue(e.message, e.message!!.contains("couldn't be verified"))
         assertTrue(exa.requestsTo("/oauth/token").isEmpty())
         assertEquals(AuthState.SignedOut, repo.state.value)
+        assertEquals(state, store.record.pending?.state)
+
+        repo.handleRedirect(redirect("code=code-1&state=$state"))
+        assertTrue(repo.state.first { it is AuthState.SignedIn } is AuthState.SignedIn)
+        assertEquals("code-1", exa.requestsTo("/oauth/token").single().form()["code"])
         assertNull(store.record.pending)
     }
 

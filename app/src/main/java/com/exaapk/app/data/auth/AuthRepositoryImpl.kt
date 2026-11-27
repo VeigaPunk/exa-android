@@ -260,14 +260,16 @@ class AuthRepositoryImpl internal constructor(
         restored.join()
         val pending = record.pending
             ?: throw ExaException(ExaException.Kind.UNKNOWN, "This sign-in has expired. Start again.")
-        // Every outcome below consumes the request: a code or state is never accepted twice.
-        update { it.copy(pending = null) }
+        // Any app or web page can open the redirect URI, so one with another state is refused without
+        // consuming the request: a forged redirect must not cancel the real sign-in.
         if (params.state != pending.state) {
             throw ExaException(
                 ExaException.Kind.UNKNOWN,
                 "Sign-in couldn't be verified, so it was stopped to keep your account safe. Try again.",
             )
         }
+        // Every outcome below consumes the request: a code or state is never accepted twice.
+        update { it.copy(pending = null) }
         params.error?.let { error ->
             if (error == "access_denied") {
                 throw ExaException(ExaException.Kind.UNAUTHORIZED, "Access to your Exa account wasn't granted.")
