@@ -427,31 +427,32 @@ private fun StoryMeta(item: DiscoverItem, time: String?, opening: Boolean, onOpe
     }
 }
 
+/** Only the first block is labelled, so a screen reader says "Loading" once for the whole feed. */
 private fun LazyListScope.skeletonFeed() {
     item(key = "skeleton-hero", contentType = "skeleton-hero") {
         Column(Modifier.padding(16.dp)) {
             Skeleton(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(MaterialTheme.shapes.medium))
             Spacer(Modifier.height(16.dp))
-            Skeleton(Modifier.fillMaxWidth(0.92f).height(22.dp))
+            Skeleton(Modifier.fillMaxWidth(0.92f).height(22.dp), contentDescription = null)
             Spacer(Modifier.height(8.dp))
-            Skeleton(Modifier.fillMaxWidth(0.6f).height(22.dp))
+            Skeleton(Modifier.fillMaxWidth(0.6f).height(22.dp), contentDescription = null)
             Spacer(Modifier.height(14.dp))
-            Skeleton(Modifier.fillMaxWidth().height(14.dp))
+            Skeleton(Modifier.fillMaxWidth().height(14.dp), contentDescription = null)
             Spacer(Modifier.height(8.dp))
-            Skeleton(Modifier.fillMaxWidth(0.4f).height(12.dp))
+            Skeleton(Modifier.fillMaxWidth(0.4f).height(12.dp), contentDescription = null)
         }
     }
     items(4, key = { "skeleton-$it" }, contentType = { "skeleton-story" }) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Column(Modifier.weight(1f)) {
-                Skeleton(Modifier.fillMaxWidth().height(16.dp))
+                Skeleton(Modifier.fillMaxWidth().height(16.dp), contentDescription = null)
                 Spacer(Modifier.height(8.dp))
-                Skeleton(Modifier.fillMaxWidth(0.7f).height(16.dp))
+                Skeleton(Modifier.fillMaxWidth(0.7f).height(16.dp), contentDescription = null)
                 Spacer(Modifier.height(14.dp))
-                Skeleton(Modifier.fillMaxWidth(0.35f).height(12.dp))
+                Skeleton(Modifier.fillMaxWidth(0.35f).height(12.dp), contentDescription = null)
             }
             Spacer(Modifier.width(14.dp))
-            Skeleton(Modifier.size(76.dp).clip(MaterialTheme.shapes.small))
+            Skeleton(Modifier.size(76.dp).clip(MaterialTheme.shapes.small), contentDescription = null)
         }
     }
 }
