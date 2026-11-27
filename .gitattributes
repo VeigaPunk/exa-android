@@ -1,0 +1,6 @@
+* text=auto eol=lf
+# gradlew.bat is committed with CRLF line endings; keep its bytes as they are.
+*.bat -text
+*.png binary
+*.ttf binary
+*.jar binary
