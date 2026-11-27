@@ -10,8 +10,14 @@ import com.exaapk.app.ui.home.FakeEngine
 import com.exaapk.app.ui.home.FakeThreads
 import com.exaapk.app.ui.home.MainDispatcherRule
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -58,6 +64,23 @@ class ThreadViewModelTest {
             assertEquals("Something went wrong.", awaitItem())
         }
         assertEquals("Second question", vm.draft)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun failedAskRestoresTheDraftOnTheMainDispatcher() {
+        // SavedStateHandle is main-thread only, and asks fail on the app scope's background thread.
+        val mainScheduler = TestCoroutineScheduler()
+        Dispatchers.setMain(StandardTestDispatcher(mainScheduler))
+        val appScope = CoroutineScope(UnconfinedTestDispatcher(TestCoroutineScheduler()))
+        val vm = ThreadViewModel("thread-1", FakeThreads(), FakeEngine { error("database closed") }, appScope)
+        vm.onDraftChange("And in Porto?")
+
+        vm.submitDraft(SearchMode.SEARCH, Focus.WEB)
+        assertEquals("", vm.draft)
+
+        mainScheduler.advanceUntilIdle()
+        assertEquals("And in Porto?", vm.draft)
     }
 
     @Test

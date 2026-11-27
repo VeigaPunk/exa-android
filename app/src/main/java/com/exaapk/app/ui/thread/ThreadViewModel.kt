@@ -14,6 +14,7 @@ import com.exaapk.app.core.ThreadEngine
 import com.exaapk.app.core.ThreadRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What the thread screen shows: nothing yet, the thread, or a not-found state (e.g. deleted). */
 internal sealed interface ThreadLoad {
@@ -90,6 +92,7 @@ internal class ThreadViewModel(
         messageChannel.trySend(message)
     }
 
+    /** [onFailure] runs on the main thread: it may write the draft to [savedState], which is main-thread only. */
     private fun launchReporting(onFailure: () -> Unit = {}, block: suspend () -> Unit) {
         appScope.launch {
             try {
@@ -97,10 +100,10 @@ internal class ThreadViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ExaException) {
-                onFailure()
+                withContext(Dispatchers.Main) { onFailure() }
                 messageChannel.trySend(e.message ?: GENERIC_ERROR)
             } catch (_: Exception) {
-                onFailure()
+                withContext(Dispatchers.Main) { onFailure() }
                 messageChannel.trySend(GENERIC_ERROR)
             }
         }
