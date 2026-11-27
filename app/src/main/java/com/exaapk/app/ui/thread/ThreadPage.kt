@@ -505,7 +505,7 @@ private fun ThreadTopBar(
     val colors = ExaTheme.colors
     val titleAlpha by animateFloatAsState(if (showTitle) 1f else 0f, tween(180), label = "top-title")
     val dividerAlpha by animateFloatAsState(if (showDivider) 1f else 0f, tween(180), label = "top-divider")
-    var menuOpen by remember { mutableStateOf(false) }
+    var menuOpen by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().background(colors.background).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
