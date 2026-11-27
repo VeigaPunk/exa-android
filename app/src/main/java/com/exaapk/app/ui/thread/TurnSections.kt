@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -295,6 +296,17 @@ internal fun SourcesSection(
 
 private val CardWidth = 164.dp
 private val CardHeight = 88.dp
+/** [CardHeight] minus the frame's vertical padding. */
+private val CardContentHeight = 68.dp
+
+/**
+ * Content height for every card in the row: [CardContentHeight], or three title lines when a large
+ * font needs more. That covers a source card (two title lines and its domain row) and the "more"
+ * card (its favicon stack and one label line), so the row stays one height.
+ */
+@Composable
+private fun cardContentHeight(): Dp =
+    maxOf(CardContentHeight, with(LocalDensity.current) { (MaterialTheme.typography.labelLarge.lineHeight * 3).toDp() })
 
 @Composable
 private fun CardFrame(onClick: () -> Unit, description: String, content: @Composable () -> Unit) {
@@ -320,14 +332,15 @@ private fun SourceCard(source: Source, number: Int, onClick: () -> Unit) {
     val colors = ExaTheme.colors
     val title = source.title.ifBlank { source.domain }
     CardFrame(onClick, description = "Source $number: $title, ${source.domain}") {
-        Column {
+        // No weights: the frame only has a minimum height, so a weighted title would collapse to nothing.
+        Column(Modifier.heightIn(min = cardContentHeight()), verticalArrangement = Arrangement.SpaceBetween) {
             Text(
                 title,
                 style = MaterialTheme.typography.labelLarge,
                 color = colors.textPrimary,
+                minLines = 2,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Favicon(source.favicon, source.domain, size = 16.dp)
@@ -351,8 +364,8 @@ private fun SourceCard(source: Source, number: Int, onClick: () -> Unit) {
 private fun MoreSourcesCard(rest: List<Source>, onClick: () -> Unit) {
     val colors = ExaTheme.colors
     CardFrame(onClick, description = "Show ${rest.size} more sources") {
-        Column {
-            Box(Modifier.weight(1f)) {
+        Column(Modifier.heightIn(min = cardContentHeight()), verticalArrangement = Arrangement.SpaceBetween) {
+            Box {
                 // Overlapping favicons, each ringed in the card colour so they read as a stack.
                 rest.distinctBy { it.domain }.take(4).forEachIndexed { index, source ->
                     Favicon(
