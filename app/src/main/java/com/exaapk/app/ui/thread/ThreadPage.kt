@@ -277,17 +277,18 @@ internal fun ThreadPage(
                 if (shouldFollow) listState.scrollToItem(listState.layoutInfo.totalItemsCount - 1)
             }
     }
-    if (lastTurn != null) {
-        val completedTurnId = lastTurn.id.takeIf {
-            lastTurn.status == TurnStatus.COMPLETE || lastTurn.status == TurnStatus.FAILED
-        }
-        LaunchedEffect(completedTurnId) {
-            if (completedTurnId == null || !follow) return@LaunchedEffect
-            // A completion adds actions, images and Related after the last streamed delta.
-            // Reveal the end once; later recompositions and returning to the thread must not jump.
-            snapshotFlow { !placingTurn && fillerPx >= 0 }.first { it }
-            listState.scrollToItem(listState.layoutInfo.totalItemsCount - 1)
-        }
+    val completedTurnId = lastTurn?.takeIf { it.status == TurnStatus.COMPLETE || it.status == TurnStatus.FAILED }?.id
+    // A turn already finished when the page opened keeps the open-time scroll to its question;
+    // only one that finishes while the page is shown reveals its end.
+    var finishedOnOpen by remember { mutableStateOf(completedTurnId) }
+    LaunchedEffect(completedTurnId) {
+        val alreadyFinished = completedTurnId == finishedOnOpen
+        finishedOnOpen = null
+        if (completedTurnId == null || alreadyFinished || !follow) return@LaunchedEffect
+        // A completion adds actions, images and Related after the last streamed delta.
+        // Reveal the end once; later recompositions and returning to the thread must not jump.
+        snapshotFlow { !placingTurn && fillerPx >= 0 }.first { it }
+        listState.scrollToItem(listState.layoutInfo.totalItemsCount - 1)
     }
     val showJump by remember { derivedStateOf { !follow && listState.canScrollForward } }
     val showTitle by remember {
