@@ -140,8 +140,10 @@ What the variant changes:
 - `app/src/fixture/AndroidManifest.xml` sets `android:usesCleartextTraffic="true"`
   (the fixture server is plain HTTP on the host loopback).
 
-The `debug` and `release` builds contain neither the interceptor nor the cleartext
-flag: `app/src/debug` and `app/src/release` provide a no-op `BuildHooks.configure`.
+The `debug` and `release` builds do not contain the interceptor (`app/src/debug` and
+`app/src/release` provide a no-op `BuildHooks.configure`), and the main manifest sets
+`android:usesCleartextTraffic="false"`, which also covers Android 8.0 and 8.1, where
+cleartext is otherwise allowed by default.
 
 Start the fixture server on the host (Bun, no dependencies):
 
