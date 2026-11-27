@@ -129,7 +129,8 @@ What the variant changes:
   that rewrites requests by host, preserving method, headers, query and body:
   `api.exa.ai` → `http://10.0.2.2:8787/api`, `mcp.exa.ai` → `…/mcp-host`,
   `auth.exa.ai` → `…/auth`. `10.0.2.2` is the emulator's alias for the host machine.
-  Every other host passes through untouched.
+  Every other host passes through untouched. The port is compiled in from the Gradle
+  property `fixturePort` (default 8787).
 - `app/src/fixture/AndroidManifest.xml` sets `android:usesCleartextTraffic="true"`
   (the fixture server is plain HTTP on the host loopback).
 
@@ -140,13 +141,20 @@ Start the fixture server on the host (Bun, no dependencies):
 
 ```sh
 bun tools/fixture-server/server.ts              # binds 0.0.0.0:8787; public base http://10.0.2.2:8787
-bun tools/fixture-server/server.ts --port 8899 --public-base http://10.0.2.2:8899
 bun tools/fixture-server/server.ts --access-ttl 65   # short-lived tokens, to watch a refresh
 ```
 
 `--port` defaults to 8787, `--public-base` to `http://10.0.2.2:8787` (the
 absolute host used in browser and OAuth URLs), and `--access-ttl` to 3600
 seconds.
+
+To use another port, build the APK for it and start the server on it; the three
+values have to agree:
+
+```sh
+./gradlew :app:assembleFixture -PfixturePort=8899
+bun tools/fixture-server/server.ts --port 8899 --public-base http://10.0.2.2:8899
+```
 
 Every `/api` route requires the API key `fixture-key` (`x-api-key` or
 `Authorization: Bearer`), so the "Use an Exa API key" sign-in accepts it. A wrong or

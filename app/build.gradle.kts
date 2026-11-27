@@ -13,6 +13,9 @@ val keystoreProperties = Properties().apply {
     if (file.isFile) file.inputStream().use(::load)
 }
 
+// Port of tools/fixture-server that the fixture build talks to: -PfixturePort=8899.
+val fixturePort = providers.gradleProperty("fixturePort").orElse("8787").get().toInt()
+
 android {
     namespace = "com.exaapk.app"
     compileSdk = 36
@@ -55,6 +58,7 @@ android {
             initWith(getByName("release"))
             matchingFallbacks += "release"
             signingConfig = signingConfigs.getByName("debug")
+            buildConfigField("String", "FIXTURE_BASE_URL", "\"http://10.0.2.2:$fixturePort\"")
         }
     }
 
