@@ -5,12 +5,13 @@
 >
 > Always the latest release. Needs Android 8.0 or newer. Open the downloaded file and
 > allow "install unknown apps" for your browser or file manager when Android asks.
-> Release notes and older versions: [all releases](https://github.com/VeigaPunk/exa-android/releases).
+> Release notes: [all releases](https://github.com/VeigaPunk/exa-android/releases).
 
 An Android app that works and looks like the Perplexity Android app, with
 [Exa](https://exa.ai) as its only search and answer provider. You sign in with your
 own Exa account or Exa API key; the app talks to Exa directly and has no server of
-its own.
+its own. Source favicons, article images and your account picture load directly from
+the sites that host them.
 
 <p>
   <img src="docs/screenshots/sign-in.png" alt="Sign-in screen" width="19%">
@@ -83,7 +84,7 @@ the top of this file always resolves to the latest one. To cut a release:
 2. `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease :app:assembleFixture`,
    then walk the fixture APK on an emulator: it is the release build pointed at the
    fixture server, so it shows what R8 broke.
-3. Check the signer: `apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk`
+3. Check the signer: `$ANDROID_HOME/build-tools/36.0.0/apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk`
    must show certificate SHA-256
    `7e2feefcd25c332ade85afea9e38e5e73fd8e99784ea77c2c1472e3634a61bd7`. An APK signed
    with any other key cannot update an installed copy.
@@ -292,7 +293,7 @@ screen, `SignedIn` shows the bottom-bar shell (Home / Discover / Library) with
 ## Design
 
 Perplexity-like: near-black dark theme and off-white light theme, hairline borders,
-large radii, one accent colour (Exa blue `#1F40ED`, lifted to `#5B78FF` in dark), and
+large radii, one accent colour (Exa blue `#1F40ED`, lifted to `#91A4FF` in dark), and
 a large query-as-title type scale. Screens read extra tokens from `ExaTheme.colors`
 instead of hard-coding colours.
 

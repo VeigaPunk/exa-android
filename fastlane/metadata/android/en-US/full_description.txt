@@ -11,6 +11,6 @@ An independent, unofficial Android client for the <a href="https://exa.ai">Exa</
 </ul>
 
 <b>Account</b>
-The app needs your own Exa account or Exa API key. Sign in with Exa (opens Exa's sign-in page in your browser) or paste an API key. Requests go directly from your device to Exa; the app has no server of its own, no analytics and no ads.
+The app needs your own Exa account or Exa API key. Sign in with Exa (opens Exa's sign-in page in your browser) or paste an API key. Searches and answers go directly from your device to Exa; source favicons, article images and your account picture load directly from the sites that host them. The app has no server of its own, no analytics and no ads.
 
 This app is not affiliated with, endorsed by or supported by Exa. Exa's service is proprietary and is used under Exa's own terms; usage may cost Exa credits.
