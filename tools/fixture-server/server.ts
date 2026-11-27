@@ -80,6 +80,12 @@ The remaining question is not whether storage wins at the peak, but how quickly 
 const SHORT_ANSWER =
     "Battery storage has become the cheapest way to meet evening peak demand, with installed costs near $175 per kilowatt-hour and typical projects built in about fourteen months.";
 
+// Markup an answer must show inertly: an inline image and links that are not web pages.
+const LINKS_ANSWER =
+    "Storage costs keep falling ![cost chart](https://picsum.photos/seed/fixture-inline/400/200) across markets. " +
+    "See the [full report](https://example.com/report), a [local file](file:///sdcard/Download/report.pdf), " +
+    "a [phone number](tel:+15550100) and an [app link](market://details?id=com.example).";
+
 const FOLLOW_UP_QUESTIONS = [
     "How do four-hour and two-hour systems compare on cost per cycle?",
     "Which markets pay the most for fast frequency response?",
@@ -447,7 +453,14 @@ function chunkMarkdown(text: string, wordsPerChunk: number): string[] {
     return chunks;
 }
 
-const ANSWER_SCENARIOS = ["fixture:error", "fixture:429", "fixture:402", "fixture:slow", "fixture:short"] as const;
+const ANSWER_SCENARIOS = [
+    "fixture:error",
+    "fixture:429",
+    "fixture:402",
+    "fixture:slow",
+    "fixture:short",
+    "fixture:links",
+] as const;
 type AnswerScenario = (typeof ANSWER_SCENARIOS)[number] | "normal";
 
 function answerScenario(query: string): AnswerScenario {
@@ -455,6 +468,13 @@ function answerScenario(query: string): AnswerScenario {
         if (query.includes(scenario)) return scenario;
     }
     return "normal";
+}
+
+/** The one-paragraph answers, which come with two citations. */
+function briefAnswer(scenario: AnswerScenario): string | null {
+    if (scenario === "fixture:short") return SHORT_ANSWER;
+    if (scenario === "fixture:links") return LINKS_ANSWER;
+    return null;
 }
 
 function chunkGap(scenario: AnswerScenario, index: number): number {
@@ -544,21 +564,21 @@ async function handleAnswer(req: Request, pathname: string, body: JsonObject): P
                 costDollars: { total: 0.005 },
             });
         }
-        const short = scenario === "fixture:short";
+        const brief = briefAnswer(scenario);
         return jsonResponse({
             requestId: REQUEST_ID,
-            answer: short ? SHORT_ANSWER : FULL_ANSWER,
-            citations: short ? CITATIONS.slice(0, 2) : CITATIONS,
-            costDollars: { total: short ? 0.004 : 0.0123 },
+            answer: brief ?? FULL_ANSWER,
+            citations: brief ? CITATIONS.slice(0, 2) : CITATIONS,
+            costDollars: { total: brief ? 0.004 : 0.0123 },
         });
     }
 
     logRequest("POST", pathname, `answer-stream:${scenario}:model=${model}`);
 
-    const short = scenario === "fixture:short";
-    const answerText = short ? SHORT_ANSWER : FULL_ANSWER;
-    const citations = short ? CITATIONS.slice(0, 2) : CITATIONS;
-    const deltas = chunkMarkdown(answerText, short ? 3 : 4);
+    const brief = briefAnswer(scenario);
+    const answerText = brief ?? FULL_ANSWER;
+    const citations = brief ? CITATIONS.slice(0, 2) : CITATIONS;
+    const deltas = chunkMarkdown(answerText, brief ? 3 : 4);
 
     return sseResponse(req, async (write, isClosed) => {
         if (model === "exa-research") {
@@ -596,7 +616,7 @@ async function handleAnswer(req: Request, pathname: string, body: JsonObject): P
         if (isClosed()) return;
         await write({
             costDollars: {
-                total: short ? 0.004 : 0.0123,
+                total: brief ? 0.004 : 0.0123,
                 search: { neural: 0.007, keyword: 0.002 },
                 contents: { text: 0.002, highlights: 0.001 },
             },

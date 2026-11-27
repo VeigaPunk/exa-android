@@ -176,6 +176,7 @@ text in the query:
 | `fixture:402` | HTTP 402 `OUT_OF_CREDITS` |
 | `fixture:slow` | 300 ms between deltas, for testing Stop |
 | `fixture:short` | a one-sentence answer with 2 citations and no markers |
+| `fixture:links` | a one-paragraph answer with an inline Markdown image and `file:`, `tel:` and `market:` links, which the app must neither load nor open |
 
 `POST /answer` with `"stream": true` replays a long Markdown answer (headings, list,
 table, fenced code, inline citations) as OpenAI-style delta chunks with 25–40 ms
