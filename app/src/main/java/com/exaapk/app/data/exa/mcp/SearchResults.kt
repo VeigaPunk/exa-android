@@ -23,8 +23,17 @@ internal object SearchResults {
      */
     fun parseWebSearch(text: String): List<Source> {
         val lines = text.lines()
+        // A record starts at the top or right after a separator; page text inside a record
+        // could otherwise pass for a record and inject a source.
+        var recordStart = true
         val starts = lines.indices.filter { i ->
-            lines[i].startsWith("Title: ") && lines.getOrNull(i + 1)?.startsWith("URL: ") == true
+            if (recordStart && lines[i].startsWith("Title: ") && lines.getOrNull(i + 1)?.startsWith("URL: ") == true) {
+                recordStart = false
+                true
+            } else {
+                recordStart = lines[i].trim() == "---" || recordStart && (lines[i].isBlank() || lines[i].startsWith("Note:"))
+                false
+            }
         }
         return starts.mapIndexedNotNull { n, start -> record(lines.subList(start, starts.getOrNull(n + 1) ?: lines.size)) }
             .distinctBy { normalizeUrl(it.url) }
