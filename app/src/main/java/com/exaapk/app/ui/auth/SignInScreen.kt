@@ -443,7 +443,19 @@ private fun ApiKeySheet(
         containerColor = ExaTheme.colors.surfaceRaised,
         sheetGesturesEnabled = !busy,
     ) {
-        ApiKeySheetContent(key = key, busy = busy, error = error, onKeyChange = onKeyChange, onSubmit = onSubmit, autoFocus = true)
+        // Above a landscape keyboard the sheet has room for little more than Continue; its bottom
+        // margin would keep Continue from ever scrolling fully into view, so it goes there.
+        BoxWithConstraints {
+            ApiKeySheetContent(
+                key = key,
+                busy = busy,
+                error = error,
+                onKeyChange = onKeyChange,
+                onSubmit = onSubmit,
+                autoFocus = true,
+                bottomMargin = if (maxHeight < 96.dp) 0.dp else 24.dp,
+            )
+        }
     }
 }
 
@@ -455,6 +467,7 @@ internal fun ApiKeySheetContent(
     onKeyChange: (String) -> Unit,
     onSubmit: () -> Unit,
     autoFocus: Boolean,
+    bottomMargin: Dp = 24.dp,
 ) {
     val colors = ExaTheme.colors
     val context = LocalContext.current
@@ -473,7 +486,7 @@ internal fun ApiKeySheetContent(
             .verticalScroll(rememberScrollState())
             .imePadding()
             .padding(horizontal = 24.dp)
-            .padding(bottom = 24.dp),
+            .padding(bottom = bottomMargin),
     ) {
         Text("Use an Exa API key", style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
         Spacer(Modifier.height(8.dp))
