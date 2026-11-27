@@ -48,6 +48,8 @@ interface ExaBackend {
 interface ThreadRepository {
     /** All threads, most recently updated first. */
     val threads: StateFlow<List<SearchThread>>
+    /** False until stored threads have been read; before that an empty [threads] does not mean "no threads". */
+    val loaded: StateFlow<Boolean>
     fun thread(id: String): Flow<SearchThread?>
     suspend fun upsert(thread: SearchThread)
     suspend fun delete(id: String)

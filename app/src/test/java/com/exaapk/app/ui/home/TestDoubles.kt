@@ -59,11 +59,15 @@ class FakeEngine(var answer: suspend (AskCall) -> String = { "thread-1" }) : Thr
     override suspend fun retry(threadId: String, turnId: String) = Unit
 }
 
-/** In-memory repository; most recently updated first, including the real tombstone rule. */
-class FakeThreads(initial: List<SearchThread> = emptyList()) : ThreadRepository {
+/**
+ * In-memory repository; most recently updated first, including the real tombstone rule.
+ * [loaded] starts true unless a test plays the store still being read.
+ */
+class FakeThreads(initial: List<SearchThread> = emptyList(), loaded: Boolean = true) : ThreadRepository {
     private val store = MutableStateFlow(initial.sortedByDescending { it.updatedAt })
     private val deleted = mutableSetOf<String>()
     override val threads: StateFlow<List<SearchThread>> = store
+    override val loaded = MutableStateFlow(loaded)
 
     override fun thread(id: String): Flow<SearchThread?> = store.map { all -> all.firstOrNull { it.id == id } }
 

@@ -10,7 +10,6 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -55,8 +55,9 @@ class ThreadRepositoryImpl internal constructor(
     private val state = MutableStateFlow<List<SearchThread>>(emptyList())
     override val threads: StateFlow<List<SearchThread>> = state.asStateFlow()
 
-    /** Completes once the file has been read; every mutation waits for it so nothing is overwritten. */
-    private val loaded = CompletableDeferred<Unit>()
+    /** True once the file has been read; every mutation waits for it so nothing is overwritten. */
+    private val read = MutableStateFlow(false)
+    override val loaded: StateFlow<Boolean> = read.asStateFlow()
     private val dirty = Channel<Unit>(Channel.CONFLATED)
     private val fileLock = Mutex()
 
@@ -71,7 +72,8 @@ class ThreadRepositoryImpl internal constructor(
         scope.launch(io) {
             val (restored, repaired) = load()
             state.value = sorted(restored)
-            loaded.complete(Unit)
+            // After the threads, so no reader sees "loaded" with the list still empty.
+            read.value = true
             if (repaired) dirty.trySend(Unit)
             while (true) {
                 dirty.receive()
@@ -82,12 +84,12 @@ class ThreadRepositoryImpl internal constructor(
     }
 
     override fun thread(id: String): Flow<SearchThread?> = flow {
-        loaded.await()
+        awaitRead()
         emitAll(state.map { list -> list.firstOrNull { it.id == id } })
     }.distinctUntilChanged()
 
     override suspend fun upsert(thread: SearchThread) {
-        loaded.await()
+        awaitRead()
         synchronized(mutationLock) {
             if (thread.id in deleted) return
             state.update { list -> sorted(list.filterNot { it.id == thread.id } + thread) }
@@ -96,7 +98,7 @@ class ThreadRepositoryImpl internal constructor(
     }
 
     override suspend fun delete(id: String) {
-        loaded.await()
+        awaitRead()
         synchronized(mutationLock) {
             deleted += id
             state.update { list -> list.filterNot { it.id == id } }
@@ -105,7 +107,7 @@ class ThreadRepositoryImpl internal constructor(
     }
 
     override suspend fun clear() {
-        loaded.await()
+        awaitRead()
         synchronized(mutationLock) {
             state.value.mapTo(deleted) { it.id }
             state.value = emptyList()
@@ -115,8 +117,12 @@ class ThreadRepositoryImpl internal constructor(
 
     /** Writes the current snapshot now, bypassing the coalescing delay. */
     internal suspend fun flush() {
-        loaded.await()
+        awaitRead()
         write(state.value)
+    }
+
+    private suspend fun awaitRead() {
+        read.first { it }
     }
 
     /** Stored threads, and whether loading changed them (interrupted turns) so they need saving. */

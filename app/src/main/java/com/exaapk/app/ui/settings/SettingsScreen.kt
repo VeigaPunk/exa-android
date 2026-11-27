@@ -102,7 +102,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -116,9 +116,13 @@ internal class SettingsViewModel(
 ) : ViewModel() {
     val authState: StateFlow<AuthState> = auth.state
     val settings: StateFlow<AppSettings> = settingsRepo.settings
-    val threadCount: StateFlow<Int> = threads.threads
-        .map { it.size }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), threads.threads.value.size)
+    /** Null until the stored threads have been read, so the count never claims an empty history early. */
+    val threadCount: StateFlow<Int?> = combine(threads.threads, threads.loaded) { all, ready -> if (ready) all.size else null }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            if (threads.loaded.value) threads.threads.value.size else null,
+        )
 
     var signingOut by mutableStateOf(false)
         private set
@@ -210,7 +214,8 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
 internal fun SettingsContent(
     session: Session?,
     settings: AppSettings,
-    threadCount: Int,
+    /** Null while the stored threads are still being read. */
+    threadCount: Int?,
     version: String,
     signingOut: Boolean,
     snackbar: SnackbarHostState,
@@ -285,11 +290,13 @@ internal fun SettingsContent(
                     icon = Icons.Outlined.DeleteOutline,
                     title = "Clear history",
                     subtitle = when (threadCount) {
+                        null -> "Delete all threads on this device"
                         0 -> "No threads on this device"
                         1 -> "Delete the 1 thread on this device"
                         else -> "Delete all $threadCount threads on this device"
                     },
-                    enabled = threadCount > 0,
+                    // Unknown (still loading) is not empty: clearing waits for the load.
+                    enabled = threadCount != 0,
                     onClick = { confirmClear = true },
                 )
             }

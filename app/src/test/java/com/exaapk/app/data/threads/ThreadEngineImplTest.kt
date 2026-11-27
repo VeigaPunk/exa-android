@@ -42,6 +42,7 @@ class ThreadEngineImplTest {
     private class MemoryRepository : ThreadRepository {
         private val state = MutableStateFlow<List<SearchThread>>(emptyList())
         override val threads: StateFlow<List<SearchThread>> = state
+        override val loaded: StateFlow<Boolean> = MutableStateFlow(true)
         val upserts = mutableListOf<SearchThread>()
         private val deleted = mutableSetOf<String>()
         val resurrections = mutableListOf<SearchThread>()

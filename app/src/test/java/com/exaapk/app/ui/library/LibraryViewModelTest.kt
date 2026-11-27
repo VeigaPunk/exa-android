@@ -148,6 +148,20 @@ class LibraryViewModelTest {
     }
 
     @Test
+    fun libraryStaysLoadingUntilTheStoreHasBeenRead() = runTest {
+        val repo = FakeThreads(loaded = false)
+        val vm = viewModel(repo)
+        // Not "Your library is empty": nothing is known yet.
+        assertFalse(vm.state.value.loaded)
+
+        repo.upsert(thread("a", "Tides", at(2025, 11, 21, 8)))
+        repo.loaded.value = true
+        assertTrue(vm.state.value.loaded)
+        assertFalse(vm.state.value.empty)
+        assertEquals(listOf("a"), vm.state.value.sections.flatMap { s -> s.rows.map { it.id } })
+    }
+
+    @Test
     fun deleteHidesTheThreadAndUndoDoesNotNeedAResurrectionUpsert() = runTest {
         val repo = FakeThreads(listOf(thread("a", "Tides", at(2025, 11, 21, 8)), thread("b", "Rome", at(2025, 11, 21, 7))))
         val vm = viewModel(repo)

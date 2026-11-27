@@ -9,13 +9,17 @@ import com.exaapk.app.core.TurnStatus
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -144,6 +148,27 @@ class ThreadRepositoryImplTest {
         val reopened = repository()
         advanceUntilIdle()
         assertEquals(listOf("b"), reopened.threads.value.map { it.id })
+    }
+
+    @Test
+    fun `loaded turns true only once the stored threads are in memory`() = runTest {
+        val first = repository()
+        first.upsert(thread("a", 100, turn("a1")))
+        advanceUntilIdle()
+
+        val reopened = repository()
+        assertFalse(reopened.loaded.value)
+        assertTrue(reopened.threads.value.isEmpty())
+        val seen = mutableListOf<Pair<Int, Boolean>>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            combine(reopened.threads, reopened.loaded) { threads, loaded -> threads.size to loaded }.collect { seen += it }
+        }
+        advanceUntilIdle()
+
+        assertTrue(reopened.loaded.value)
+        assertEquals(listOf("a"), reopened.threads.value.map { it.id })
+        // Readers never see "loaded" with the list still empty.
+        assertFalse(seen.toString(), (0 to true) in seen)
     }
 
     @Test
