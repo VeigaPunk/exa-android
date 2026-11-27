@@ -10,6 +10,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -65,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -152,6 +154,10 @@ fun AskBar(
         focusRequester.requestFocus()
         keyboard?.show()
     }
+    // Taps on empty card space go to the text field; child chips and send still win. Touch only:
+    // a clickable here would add an unlabelled, focusable node around the field for TalkBack and
+    // keyboards, next to the field's own.
+    val forwardTaps = Modifier.pointerInput(focusRequester, keyboard) { detectTapGestures { focusInput() } }
     val shape = MaterialTheme.shapes.large
     Box(modifier.fillMaxWidth()) {
         Column(
@@ -160,8 +166,7 @@ fun AskBar(
                 .clip(shape)
                 .background(colors.surfaceRaised)
                 .border(1.dp, if (fieldFocused) colors.borderStrong else colors.border, shape)
-                // Empty card space belongs to the text field; child chips and send still win.
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { focusInput() }
+                .then(forwardTaps)
                 .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 8.dp),
         ) {
             BasicTextField(
@@ -205,7 +210,7 @@ fun AskBar(
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { focusInput() },
+                .then(forwardTaps),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
