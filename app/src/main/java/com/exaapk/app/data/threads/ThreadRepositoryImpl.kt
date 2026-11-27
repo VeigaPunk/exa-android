@@ -148,7 +148,8 @@ class ThreadRepositoryImpl internal constructor(
         val aside = File(file.parentFile, "${file.nameWithoutExtension}.corrupt-${System.currentTimeMillis()}.json")
         val moved = runCatching { Files.move(file.toPath(), aside.toPath(), StandardCopyOption.REPLACE_EXISTING) }.isSuccess
         if (!moved) file.delete()
-        Log.w(TAG, "Thread store unreadable; ${if (moved) "kept as ${aside.name}" else "deleted"}", cause)
+        // Only the exception type is logged: a JSON decoding message quotes the input, the user's own questions and answers.
+        Log.w(TAG, "Thread store unreadable (${cause.javaClass.name}); ${if (moved) "kept as ${aside.name}" else "deleted"}")
     }
 
     private suspend fun write(threads: List<SearchThread>) = withContext(io) {
