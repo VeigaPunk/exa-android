@@ -234,28 +234,45 @@ The server logs one line per request, including the JSON-RPC method or tool call
 
 ## Verification status
 
-Checked on an Android 36 emulator (2026-11-21):
+0.3.1 (versionCode 6) was checked on emulators on 2026-11-27. "Fixture build" below is
+`app-fixture.apk`: the R8-shrunk release build pointed at the fixture server.
 
-- Against the fixture server (`fixture` build): API-key sign-in, streamed answers,
-  follow-ups, stop, retry state, in-stream errors, Library, Discover, Settings,
-  light and dark themes; the full OAuth flow (Custom Tab, redirect, PKCE token
-  exchange, token refresh) and answers through MCP `web_search_exa` + `agent_run`.
-- Against live Exa (`debug` build): "Continue with Google" registers a client and
-  opens the real `auth.exa.ai` login page; closing the tab returns without an error;
-  an invalid API key is rejected by `api.exa.ai`. Keyless MCP search and Discover
-  pass from the JVM (`EXA_LIVE=1 ./gradlew :app:testDebugUnitTest --tests '*McpLiveTest'`).
-- 0.2.2 (2026-11-26, `fixture` build): every screen walked in light and dark and at
-  font scales 1.3 and 2.0 before the fixes; Settings at 2.0, the sign-in screen and a
-  Markdown export through the system file picker re-checked after them. Not checked
-  on a device: Android 8.0/8.1 (the Settings version row is covered by lint only),
-  rotation and process death.
-- 0.3.0 (2026-11-26, `fixture` build): rotation and process death on Android 16 for
-  the sign-in key sheet, a Home draft, a streaming and a finished thread, the sources
-  and export sheets, Discover, Library and Settings (walked on the build before R8 was
-  turned on). With R8 on: both sign-in routes and an answer on each on Android 16, and
-  on Android 8.0 API-key sign-in, a streamed answer, the Settings version row and a
-  PDF export. The release-signed APK was installed and launched on both; on Android 16
-  it registered a client with live `auth.exa.ai` and opened the real login page.
+- Android 16 (API 36), fixture build, routes: API-key sign-in (wrong and valid key);
+  Exa-account sign-in through a Custom Tab with the PKCE code exchange, Deny, a closed
+  tab, a rotation while the tab is open, and a forged redirect followed by the genuine
+  one; streamed answers, follow-ups, Stop, in-stream errors with Retry, 429, 402 and
+  every answer mode; answers through MCP `web_search_exa` + `agent_run`, with Stop
+  sending `notifications/cancelled`; token refresh with 65-second tokens (reused for
+  the first half of their life, one refresh after expiry, one refresh for two requests
+  at once); `fixture:links`; Markdown and PDF export through the system file picker;
+  Library, Discover, Settings and the licences sheet; three sign-out and sign-in cycles.
+- Android 16, fixture build, rotation and process death: the API-key sheet, a Home
+  draft with its mode and focus, a streaming and a finished thread, the sources and
+  export sheets, the thread menu, Discover's topic and scroll position, Library's
+  search, row menu and Undo, the Settings dialogs, and Back after a restore.
+- Android 16, fixture build, layout: every screen in light and dark, at font scales
+  1.0, 1.3 and 2.0, at 320dp width and in landscape; the accessibility tree of every
+  screen for unlabelled controls and targets under 48dp, and Home, a thread and
+  Discover again with TalkBack on. One limit remains: in landscape with the keyboard
+  open at font scale 1.3 or more, the top edge of Home's ask bar has to be scrolled
+  into view.
+- Android 8.0 (API 26), fixture build, 320dp screen: both sign-in routes, streamed and
+  MCP answers, Stop, Retry, `fixture:links`, both exports, Library, Discover, Settings,
+  light and dark, rotation, process death, the navigation bar and keyboard insets; the
+  stored credential file holds no plaintext key. The system image has no working
+  browser, so the account route ran with Firefox installed; with no browser the app
+  says so instead of crashing.
+- Release-signed APK: installed over the published 0.3.0 on Android 16 and on
+  Android 8.0. On both, "Continue with Google" registered a client with live
+  `auth.exa.ai` and opened the real login page, closing it returned without an error,
+  and live `api.exa.ai` rejected an invalid API key. An unsigned build of the tag
+  reproduces the APK (the `apksigcopier` check under Releases).
+- JVM: `./gradlew :app:testDebugUnitTest :app:lintDebug` passes locally and in CI.
+  Keyless MCP search and Discover pass against live Exa
+  (`EXA_LIVE=1 ./gradlew :app:testDebugUnitTest --tests '*McpLiveTest'`).
+
+Not checked: physical devices, Android 9 to 15, tablets and foldables, and what
+TalkBack actually speaks (only its tree was read).
 
 Not yet run against live Exa, because it needs a real account or key: a completed
 login and token exchange, `agent_run` (its request and result shapes come from the
