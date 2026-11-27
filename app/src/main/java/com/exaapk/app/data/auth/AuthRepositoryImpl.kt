@@ -233,10 +233,12 @@ class AuthRepositoryImpl internal constructor(
                 "Exa couldn't renew your session. Try again in a moment, or sign in again if this keeps happening.",
             )
         }
+        val receivedAt = clock()
         val renewed = latest.copy(
             accessToken = response.accessToken,
             refreshToken = response.refreshToken ?: refreshToken,
-            expiresAt = expiresAt(response),
+            expiresAt = expiresAt(response, receivedAt),
+            receivedAt = receivedAt,
         )
         val claims = TokenClaims.profile(json, response)
         var applied = false
@@ -285,13 +287,15 @@ class AuthRepositoryImpl internal constructor(
             val detail = e.description ?: e.error
             throw ExaException(ExaException.Kind.UNKNOWN, "Exa couldn't finish signing you in ($detail). Try again.")
         }
+        val receivedAt = clock()
         val tokens = StoredTokens(
             accessToken = response.accessToken,
             refreshToken = response.refreshToken,
-            expiresAt = expiresAt(response),
+            expiresAt = expiresAt(response, receivedAt),
             clientId = pending.clientId,
             tokenEndpoint = pending.tokenEndpoint,
             revocationEndpoint = pending.revocationEndpoint,
+            receivedAt = receivedAt,
         )
         val saved = update { AuthRecord(tokens = tokens, profile = TokenClaims.profile(json, response), client = it.client) }
         val session = saved.session() as Session.ExaAccount
@@ -340,10 +344,13 @@ class AuthRepositoryImpl internal constructor(
         next
     }
 
-    private fun StoredTokens.isFresh(): Boolean = expiresAt - clock() > REFRESH_MARGIN_MS
+    /** A token that lives under twice the margin is still reused for the first half of its life. */
+    private fun StoredTokens.isFresh(): Boolean =
+        expiresAt - clock() > minOf(REFRESH_MARGIN_MS, (expiresAt - receivedAt) / 2)
 
-    private fun expiresAt(response: TokenResponse): Long =
-        response.expiresIn?.takeIf { it > 0 }?.let { clock() + it * 1_000 } ?: Long.MAX_VALUE
+    /** The lifetime is capped so an absurd `expires_in` cannot overflow into a token that is always stale. */
+    private fun expiresAt(response: TokenResponse, receivedAt: Long): Long =
+        response.expiresIn?.takeIf { it > 0 }?.let { receivedAt + it.coerceAtMost(MAX_LIFETIME_S) * 1_000 } ?: Long.MAX_VALUE
 
     private fun AuthRecord.toState(): AuthState = session()?.let { AuthState.SignedIn(it) } ?: AuthState.SignedOut
 
@@ -375,6 +382,9 @@ class AuthRepositoryImpl internal constructor(
     internal companion object {
         /** Refresh when the access token has less than this left. */
         const val REFRESH_MARGIN_MS = 60_000L
+
+        /** Longest token lifetime taken at face value (one year), in seconds. */
+        const val MAX_LIFETIME_S = 365 * 24 * 3_600L
 
         /** How long after the app resumes a redirect may still arrive before the attempt counts as cancelled. */
         const val RETURN_GRACE_MS = 1_000L

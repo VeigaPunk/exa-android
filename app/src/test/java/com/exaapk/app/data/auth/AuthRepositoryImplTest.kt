@@ -260,6 +260,29 @@ class AuthRepositoryImplTest {
     }
 
     @Test
+    fun shortLivedTokenIsReusedForPartOfItsLife() = runTest {
+        store.record = signedIn(expiresAt = now - 1)
+        exa.token = { jsonResponse(200, tokenJson("access-1", "refresh-1", expiresIn = 45)) }
+        val repo = repo()
+
+        repeat(4) { assertEquals(Credential.Bearer("access-1"), repo.credential()) }
+
+        assertEquals(1, exa.requestsTo("/oauth/token").size)
+    }
+
+    @Test
+    fun absurdLifetimeIsCappedInsteadOfOverflowing() = runTest {
+        store.record = signedIn(expiresAt = now - 1)
+        exa.token = { jsonResponse(200, tokenJson("access-1", "refresh-1", expiresIn = 9_300_000_000_000_000L)) }
+        val repo = repo()
+
+        repeat(3) { assertEquals(Credential.Bearer("access-1"), repo.credential()) }
+
+        assertEquals(1, exa.requestsTo("/oauth/token").size)
+        assertEquals(now + 365 * 24 * 3_600_000L, store.record.tokens?.expiresAt)
+    }
+
+    @Test
     fun concurrentForcedRefreshAfter401RefreshesOnce() = runTest {
         store.record = signedIn(expiresAt = now + 3_600_000)
         exa.tokenDelayMs = 300

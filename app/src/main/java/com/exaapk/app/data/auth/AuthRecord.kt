@@ -26,6 +26,8 @@ internal data class StoredTokens(
     val clientId: String,
     val tokenEndpoint: String,
     val revocationEndpoint: String?,
+    /** Epoch millis when these tokens arrived; 0 in records saved before it was kept. */
+    val receivedAt: Long = 0,
 )
 
 /** Account details found in the token response; any of them may be missing. */
