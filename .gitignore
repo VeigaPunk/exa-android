@@ -6,6 +6,9 @@ build/
 captures/
 .externalNativeBuild/
 .cxx/
+# Release copies such as exa-android.apk in the project root
+*.apk
+*.aab
 
 # Local machine config and secrets
 local.properties
