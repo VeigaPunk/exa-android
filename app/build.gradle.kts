@@ -134,3 +134,9 @@ dependencies {
     testImplementation(libs.turbine)
     testImplementation(libs.org.json)
 }
+
+// The live MCP tests run only with EXA_LIVE=1; as a task input it keeps an up-to-date or
+// cached run without the variable from standing in for a live one.
+tasks.withType<Test>().configureEach {
+    inputs.property("exaLive", providers.environmentVariable("EXA_LIVE").orElse(""))
+}
