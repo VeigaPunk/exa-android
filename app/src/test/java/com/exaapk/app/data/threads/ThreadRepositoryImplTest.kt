@@ -7,17 +7,20 @@ import com.exaapk.app.core.Source
 import com.exaapk.app.core.Turn
 import com.exaapk.app.core.TurnStatus
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -38,11 +41,17 @@ class ThreadRepositoryImplTest {
     }
 
     private val file: File get() = File(folder.root, ThreadRepositoryImpl.FILE_NAME)
-
     /** The writer loop runs on the test scheduler as foreground work, so advanceUntilIdle drives it. */
-    private fun TestScope.repository(): ThreadRepositoryImpl {
+    private fun TestScope.repository(): ThreadRepositoryImpl = repository(File::readText)
+
+    private fun TestScope.repositoryWithReadFailure(failing: () -> Boolean): ThreadRepositoryImpl =
+        repository { if (failing()) throw IOException("Injected read failure") else it.readText() }
+
+    private fun TestScope.repository(readStore: (File) -> String): ThreadRepositoryImpl {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        return ThreadRepositoryImpl(file, json, CoroutineScope(SupervisorJob() + dispatcher), io = dispatcher)
+        return ThreadRepositoryImpl(
+            file, json, CoroutineScope(SupervisorJob() + dispatcher), io = dispatcher, readStore = readStore,
+        )
     }
 
     private fun turn(id: String, status: TurnStatus = TurnStatus.COMPLETE, answer: String = "Answer $id") = Turn(
@@ -74,6 +83,57 @@ class ThreadRepositoryImplTest {
         advanceUntilIdle()
         assertEquals(listOf(b, a), reopened.threads.value)
         assertEquals(a, reopened.thread("a").first())
+    }
+
+    @Test
+    fun `a failed save is retried without another change`() = runTest {
+        val streaming = thread("a", 1, turn("a1", TurnStatus.STREAMING, answer = "Half"))
+        val repo = repository()
+        repo.upsert(streaming)
+        advanceUntilIdle()
+
+        val temp = File(folder.root, "${ThreadRepositoryImpl.FILE_NAME}.tmp")
+        assertTrue(temp.mkdir())
+        repo.upsert(streaming.copy(turns = listOf(turn("a1", answer = "final"))))
+        runCurrent()
+        assertTrue(temp.isDirectory)
+
+        assertTrue(temp.delete())
+        advanceUntilIdle()
+
+        assertTrue(file.isFile)
+        val reopened = repository()
+        advanceUntilIdle()
+        assertEquals(TurnStatus.COMPLETE, reopened.threads.value.single().turns.single().status)
+        assertEquals("final", reopened.threads.value.single().turns.single().answer)
+    }
+
+    @Test
+    fun `a read failure preserves the store and blocks an empty snapshot`() = runTest {
+        val saved = thread("saved", 1, turn("s"))
+        repository().upsert(saved)
+        advanceUntilIdle()
+        val original = file.readBytes()
+        var failing = true
+        val repo = repositoryWithReadFailure { failing }
+        val added = thread("added", 2, turn("a"))
+
+        advanceUntilIdle()
+        assertTrue(repo.loaded.value)
+        repo.upsert(added)
+        repo.flush()
+        advanceUntilIdle()
+
+        assertEquals(listOf(added), repo.threads.value)
+        assertEquals(listOf(file), folder.root.listFiles()!!.toList())
+        assertArrayEquals(original, file.readBytes())
+
+        failing = false
+        repo.upsert(added)
+        advanceUntilIdle()
+        val reopened = repository()
+        advanceUntilIdle()
+        assertEquals(listOf(added, saved), reopened.threads.value)
     }
 
     @Test
