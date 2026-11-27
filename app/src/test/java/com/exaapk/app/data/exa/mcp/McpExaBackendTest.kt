@@ -309,7 +309,7 @@ class McpExaBackendTest {
         scriptAgentCompletesAfterOnePoll()
 
         assertTrue(backend().ask(question).toList().last() is AnswerEvent.Related)
-        assertEquals(listOf(false, true), auth.forceRefreshes.take(2))
+        assertEquals(listOf(false, false, true), auth.forceRefreshes.take(3))
         assertEquals(1, auth.forceRefreshes.count { it })
         assertEquals("Bearer token-2", server.calls("initialize").last().headers["Authorization"])
     }

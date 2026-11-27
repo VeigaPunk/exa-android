@@ -11,12 +11,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import mockwebserver3.MockResponse
 import okhttp3.Call
 import okhttp3.EventListener
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -76,5 +78,37 @@ class McpClientTest {
         delay(300)
         assertTrue(server.toolCalls(WEB_SEARCH).isEmpty())
         assertTrue(server.calls("notifications/cancelled").isEmpty())
+    }
+
+    @Test
+    fun late401ForAnAlreadyReplacedTokenDoesNotRefreshAgain() = runBlocking {
+        val forcedRefreshes = mutableListOf<Boolean>()
+        var current = "token-1"
+        var rotations = 1
+        val client = McpClient(OkHttpClient(), testJson, server.endpoint.toHttpUrl(), AccessTokens { force ->
+            forcedRefreshes += force
+            if (force) current = "token-${++rotations}"
+            current
+        })
+        server.onTool(WEB_SEARCH, { server.result(it, McpFixtures.WEB_SEARCH_RESULT) })
+        server.intercept = { rpc ->
+            if (rpc.toolName == WEB_SEARCH && rpc.headers["Authorization"] == "Bearer token-1") {
+                // Another request that used token-1 has already replaced it before this 401 is handled.
+                current = "token-2"
+                MockResponse.Builder().code(401).body(McpFixtures.INVALID_TOKEN_401_BODY).build()
+            } else {
+                null
+            }
+        }
+        client.tools()
+
+        client.callTool(WEB_SEARCH, arguments)
+        client.callTool(WEB_SEARCH, arguments)
+
+        assertEquals(
+            listOf("Bearer token-1", "Bearer token-2", "Bearer token-2"),
+            server.toolCalls(WEB_SEARCH).map { it.headers["Authorization"] },
+        )
+        assertFalse("forced refreshes: $forcedRefreshes", forcedRefreshes.any { it })
     }
 }

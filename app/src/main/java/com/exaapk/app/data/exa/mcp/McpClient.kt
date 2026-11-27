@@ -73,9 +73,8 @@ internal class ToolResult(
  * notifications ahead of the reply).
  *
  * One session per access token: a different token (new sign-in or refresh) opens a new
- * session, an expired session is reopened once, and an HTTP 401 retries once with a
- * force-refreshed token. A request abandoned by its caller is reported to the server with
- * `notifications/cancelled`.
+ * session, an expired session is reopened once, and an HTTP 401 retries once with the current token.
+ * A request abandoned by its caller is reported to the server with `notifications/cancelled`.
  */
 internal class McpClient(
     http: OkHttpClient,
@@ -142,7 +141,8 @@ internal class McpClient(
                 when {
                     e.code == 401 && !refreshed -> {
                         refreshed = true
-                        forceRefresh = true
+                        // Another request may have replaced the rejected token while this call was in flight.
+                        forceRefresh = tokens.token(false) == token
                         drop(token)
                     }
                     e.sessionExpired && !reopened -> {
