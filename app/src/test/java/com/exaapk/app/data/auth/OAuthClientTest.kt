@@ -155,6 +155,26 @@ class OAuthClientTest {
     }
 
     @Test
+    fun malformedEndpointIsAnUnexpectedResponse() = runTest {
+        val metadata = ServerMetadata("javascript:alert(1)", "not a url", "ftp://example.com/register", "mailto:x")
+        val calls = listOf<suspend () -> Unit>(
+            { client.authorizeUrl(metadata, "mcp_abc", "c", "s") },
+            { client.register(metadata.registrationEndpoint) },
+            { client.exchangeCode(metadata.tokenEndpoint, "mcp_abc", "code-1", "verifier-1") },
+            { client.refresh(metadata.tokenEndpoint, "mcp_abc", "rt") },
+            { client.revoke(metadata.revocationEndpoint!!, "mcp_abc", "rt", "refresh_token") },
+        )
+        calls.forEachIndexed { i, call ->
+            try {
+                call()
+                fail("call $i: expected ExaException")
+            } catch (e: ExaException) {
+                assertEquals(ExaException.Kind.SERVER, e.kind)
+            }
+        }
+    }
+
+    @Test
     fun profileComesFromJwtClaimsAndToleratesOpaqueTokens() {
         val fromJwt = TokenClaims.profile(
             testJson,

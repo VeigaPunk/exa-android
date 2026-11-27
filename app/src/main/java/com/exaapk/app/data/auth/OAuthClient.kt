@@ -15,7 +15,7 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import okhttp3.FormBody
 import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -105,7 +105,7 @@ internal class OAuthClient(
             put("application_type", "native")
         }
         val request = Request.Builder()
-            .url(registrationEndpoint)
+            .url(endpoint(registrationEndpoint))
             .header("Accept", "application/json")
             .post(body.toString().toRequestBody(JSON_MEDIA))
             .build()
@@ -115,7 +115,7 @@ internal class OAuthClient(
 
     /** The authorization request URL (code flow, PKCE S256, scope and resource bound to Exa MCP). */
     fun authorizeUrl(metadata: ServerMetadata, clientId: String, codeChallenge: String, state: String): HttpUrl =
-        metadata.authorizationEndpoint.toHttpUrl().newBuilder()
+        endpoint(metadata.authorizationEndpoint).newBuilder()
             .addQueryParameter("response_type", "code")
             .addQueryParameter("client_id", clientId)
             .addQueryParameter("redirect_uri", REDIRECT_URI)
@@ -178,7 +178,7 @@ internal class OAuthClient(
             .add("client_id", clientId)
             .build()
         try {
-            revoker.send(Request.Builder().url(revocationEndpoint).post(form).build())
+            revoker.send(Request.Builder().url(endpoint(revocationEndpoint)).post(form).build())
         } catch (_: IOException) {
             // Signing out must not depend on the network; the token expires on its own.
         }
@@ -186,7 +186,7 @@ internal class OAuthClient(
 
     private suspend fun tokenRequest(tokenEndpoint: String, form: FormBody): TokenResponse {
         val request = Request.Builder()
-            .url(tokenEndpoint)
+            .url(endpoint(tokenEndpoint))
             .header("Accept", "application/json")
             .post(form)
             .build()
@@ -226,6 +226,9 @@ internal class OAuthClient(
 
     private fun JsonObject?.string(name: String): String? =
         (this?.get(name) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+
+    /** Endpoints come from the server's metadata, so one that is not an http(s) URL is a bad response, not a crash. */
+    private fun endpoint(url: String): HttpUrl = url.toHttpUrlOrNull() ?: throw unexpectedResponse()
 
     private fun networkError(cause: IOException) =
         ExaException(ExaException.Kind.NETWORK, "Couldn't reach Exa. Check your connection and try again.", cause)
