@@ -269,7 +269,7 @@ private fun PickerChip(
     Row(
         modifier
             .minimumInteractiveComponentSize()
-            .height(34.dp)
+            .heightIn(min = 34.dp)
             .clip(CircleShape)
             .border(1.dp, colors.border, CircleShape)
             .clickable(role = Role.Button, onClick = onClick)

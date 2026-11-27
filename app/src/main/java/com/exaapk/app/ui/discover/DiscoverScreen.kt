@@ -269,7 +269,7 @@ private fun TopicChips(selected: DiscoverTopic, onSelect: (DiscoverTopic) -> Uni
             val isSelected = topic == selected
             Box(
                 Modifier
-                    .height(48.dp)
+                    .heightIn(min = 48.dp)
                     .semantics { this.selected = isSelected }
                     .clickable(role = Role.Tab) { onSelect(topic) }
                     .padding(vertical = 6.dp),
@@ -277,7 +277,7 @@ private fun TopicChips(selected: DiscoverTopic, onSelect: (DiscoverTopic) -> Uni
             ) {
                 Box(
                     Modifier
-                        .height(36.dp)
+                        .heightIn(min = 36.dp)
                         .clip(CircleShape)
                         .background(if (isSelected) colors.accentSoft else colors.background)
                         .border(1.dp, if (isSelected) colors.accentSoft else colors.border, CircleShape)

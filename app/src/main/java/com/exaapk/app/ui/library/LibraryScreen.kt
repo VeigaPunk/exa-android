@@ -193,7 +193,7 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit, modifier
     Row(
         modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .heightIn(min = 44.dp)
             .clip(CircleShape)
             .background(colors.surfaceSunken)
             .padding(start = 14.dp),
@@ -220,7 +220,8 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit, modifier
             },
         )
         if (query.isNotEmpty()) {
-            IconButton(onClick = { onQueryChange("") }, modifier = Modifier.padding(start = 4.dp, end = 4.dp)) {
+            // Capped at the field's height so the clear button does not make the field jump when text appears.
+            IconButton(onClick = { onQueryChange("") }, modifier = Modifier.padding(start = 4.dp, end = 4.dp).heightIn(max = 44.dp)) {
                 Icon(Icons.Outlined.Close, contentDescription = "Clear search", tint = colors.textMuted, modifier = Modifier.size(18.dp))
             }
         }
