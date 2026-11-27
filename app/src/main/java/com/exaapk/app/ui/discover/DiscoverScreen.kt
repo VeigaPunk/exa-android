@@ -467,7 +467,9 @@ private fun EmptyFeed(topic: DiscoverTopic, onRefresh: () -> Unit) {
 
 private const val PREVIEW_NOW = 1_763_740_800_000L // 2025-11-21T16:00:00Z
 
-private val PreviewStories = listOf(
+// A function, not a top-level val: a val's initializer would run in the file class's static
+// initializer and keep this sample data in release builds after R8 drops the previews.
+private fun previewStories() = listOf(
     DiscoverItem(
         title = "Astronomers map the largest known structure in the early universe",
         url = "https://www.nature.com/articles/early-universe-structure",
@@ -520,19 +522,22 @@ private fun DiscoverPreview(theme: ThemeMode, state: DiscoverUiState) {
 @Composable
 private fun DiscoverLightPreview() = DiscoverPreview(
     ThemeMode.LIGHT,
-    DiscoverUiState(feeds = mapOf(DiscoverTopic.TOP to TopicFeed(items = PreviewStories))),
+    DiscoverUiState(feeds = mapOf(DiscoverTopic.TOP to TopicFeed(items = previewStories()))),
 )
 
 @Preview(name = "Discover · dark, opening a story", widthDp = 390, heightDp = 860)
 @Composable
-private fun DiscoverDarkPreview() = DiscoverPreview(
-    ThemeMode.DARK,
-    DiscoverUiState(
-        topic = DiscoverTopic.TECH,
-        feeds = mapOf(DiscoverTopic.TECH to TopicFeed(items = PreviewStories)),
-        openingUrl = PreviewStories[2].url,
-    ),
-)
+private fun DiscoverDarkPreview() {
+    val stories = previewStories()
+    DiscoverPreview(
+        ThemeMode.DARK,
+        DiscoverUiState(
+            topic = DiscoverTopic.TECH,
+            feeds = mapOf(DiscoverTopic.TECH to TopicFeed(items = stories)),
+            openingUrl = stories[2].url,
+        ),
+    )
+}
 
 @Preview(name = "Discover · loading", widthDp = 390, heightDp = 760)
 @Composable

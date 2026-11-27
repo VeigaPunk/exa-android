@@ -393,7 +393,9 @@ private fun EmptyNotice(icon: @Composable (Color) -> Unit, title: String, body: 
     }
 }
 
-private val PreviewSections = listOf(
+// A function, not a top-level val: a val's initializer would run in the file class's static
+// initializer and keep this sample data in release builds after R8 drops the previews.
+private fun previewSections() = listOf(
     LibrarySection(
         RecencyGroup.TODAY,
         listOf(
@@ -438,11 +440,11 @@ private fun LibraryPreview(theme: ThemeMode, state: LibraryUiState, query: Strin
 
 @Preview(name = "Library · light", widthDp = 390, heightDp = 760)
 @Composable
-private fun LibraryLightPreview() = LibraryPreview(ThemeMode.LIGHT, LibraryUiState(PreviewSections, empty = false))
+private fun LibraryLightPreview() = LibraryPreview(ThemeMode.LIGHT, LibraryUiState(previewSections(), empty = false))
 
 @Preview(name = "Library · dark", widthDp = 390, heightDp = 760)
 @Composable
-private fun LibraryDarkPreview() = LibraryPreview(ThemeMode.DARK, LibraryUiState(PreviewSections, empty = false))
+private fun LibraryDarkPreview() = LibraryPreview(ThemeMode.DARK, LibraryUiState(previewSections(), empty = false))
 
 @Preview(name = "Library · empty", widthDp = 390, heightDp = 640)
 @Composable
