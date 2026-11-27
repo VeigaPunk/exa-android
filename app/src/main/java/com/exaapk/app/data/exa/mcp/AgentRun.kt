@@ -3,6 +3,7 @@ package com.exaapk.app.data.exa.mcp
 import com.exaapk.app.core.ExaException
 import com.exaapk.app.core.Source
 import com.exaapk.app.data.exa.CitationMarkers
+import com.exaapk.app.data.exa.isWebUrl
 import kotlin.time.TimeMark
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -77,7 +78,7 @@ internal sealed interface AgentOutcome {
 
         private fun citations(array: JsonArray?): List<Source> = array.orEmpty().mapNotNull { element ->
             val citation = element.asObject ?: return@mapNotNull null
-            val url = citation["url"].asString?.trim()?.takeIf(SearchResults::isWebUrl) ?: return@mapNotNull null
+            val url = citation["url"].asString?.trim()?.takeIf(::isWebUrl) ?: return@mapNotNull null
             val source = Source(url = url, title = citation["title"].asString?.trim().orEmpty())
             if (source.title.isEmpty()) source.copy(title = source.domain) else source
         }

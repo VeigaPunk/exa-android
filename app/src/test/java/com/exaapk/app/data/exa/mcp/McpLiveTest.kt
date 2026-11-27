@@ -7,6 +7,7 @@ import com.exaapk.app.core.DiscoverTopic
 import com.exaapk.app.core.ExaException
 import com.exaapk.app.core.Focus
 import com.exaapk.app.core.SearchMode
+import com.exaapk.app.data.exa.isWebUrl
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.seconds
@@ -44,7 +45,7 @@ class McpLiveTest {
         println("live web_search_exa: ${sources.size} sources")
         sources.forEach { println("  ${it.publishedDate ?: "-"}  ${it.domain}  ${it.title.take(70)}") }
         assertTrue(sources.size >= 3)
-        assertTrue(sources.all { SearchResults.isWebUrl(it.url) && it.title.isNotBlank() })
+        assertTrue(sources.all { isWebUrl(it.url) && it.title.isNotBlank() })
         assertTrue(sources.count { it.snippet != null } >= sources.size / 2)
     }
 

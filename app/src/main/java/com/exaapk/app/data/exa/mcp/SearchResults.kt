@@ -3,6 +3,7 @@ package com.exaapk.app.data.exa.mcp
 import com.exaapk.app.core.DiscoverItem
 import com.exaapk.app.core.Source
 import com.exaapk.app.data.exa.publishedInstant
+import com.exaapk.app.data.exa.isWebUrl
 import java.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -133,8 +134,6 @@ internal object SearchResults {
             if (query.isNotEmpty()) append('?').append(query)
         }
     }
-
-    fun isWebUrl(url: String): Boolean = url.toHttpUrlOrNull() != null
 
     /** Home pages and bare section pages such as `/tech` or `/news`. */
     private fun isIndexPage(url: String): Boolean {

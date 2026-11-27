@@ -107,6 +107,20 @@ class ApiExaBackendTest {
     }
 
     @Test
+    fun nonWebCitationUrlsDoNotReachTheUi() = runTest {
+        val citations = citationsChunk(
+            """{"title":"Local file","url":"file:///sdcard/a.pdf"}""",
+            """{"title":"Web page","url":"https://exa.ai/docs"}""",
+        )
+        server.enqueue(sseResponse(sseData(textChunk("Hello"), citations)))
+        server.enqueue(errorResponse(500))
+
+        val events = backend().ask(askRequest()).toList()
+
+        assertEquals(listOf("https://exa.ai/docs"), events.filterIsInstance<AnswerEvent.Sources>().single().sources.map { it.url })
+    }
+
+    @Test
     fun sseEventSplitAcrossChunksParses() = runTest {
         val body = sseData(textChunk("split across chunks"), citationsChunk(citationExa)) + sseData("[DONE]")
         server.enqueue(
@@ -516,6 +530,15 @@ class ApiExaBackendTest {
         val failure = runCatching { backend().discover(DiscoverTopic.TOP) }.exceptionOrNull() as ExaException
 
         assertEquals(ExaException.Kind.SERVER, failure.kind)
+    }
+
+    @Test
+    fun nonWebDiscoverUrlsAreDropped() = runTest {
+        server.enqueue(jsonResponse("""{"results":[{"title":"Local file","url":"file:///sdcard/a.pdf"},{"title":"Web page","url":"https://news.example/story"}]}"""))
+
+        val items = backend().discover(DiscoverTopic.TOP)
+
+        assertEquals(listOf("https://news.example/story"), items.map { it.url })
     }
 
     @Test

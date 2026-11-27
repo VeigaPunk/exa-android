@@ -12,6 +12,7 @@ import com.exaapk.app.core.Focus
 import com.exaapk.app.core.SearchMode
 import com.exaapk.app.core.Source
 import com.exaapk.app.data.exa.publishedInstant
+import com.exaapk.app.data.exa.isWebUrl
 import com.exaapk.app.data.exa.AnswerLanguage
 import com.exaapk.app.data.exa.LONG_CALL_READ_TIMEOUT
 import java.io.IOException
@@ -296,7 +297,7 @@ class ApiExaBackend(
     }
     private fun citationSource(element: JsonElement): Source? {
         val citation = element as? JsonObject ?: return null
-        val url = citation.string("url")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val url = citation.string("url")?.trim()?.takeIf(::isWebUrl) ?: return null
         val title = citation.string("title")?.trim()?.takeIf { it.isNotEmpty() } ?: url
         val snippet = citation.string("text")?.trim()?.take(MAX_SNIPPET)?.takeIf { it.isNotEmpty() }
         return Source(
@@ -355,7 +356,7 @@ class ApiExaBackend(
         return results.mapNotNull { element ->
             val result = element as? JsonObject ?: return@mapNotNull null
             val title = result.string("title")?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-            val url = result.string("url")?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val url = result.string("url")?.trim()?.takeIf(::isWebUrl) ?: return@mapNotNull null
             DiscoverItem(
                 title = title,
                 url = url,
