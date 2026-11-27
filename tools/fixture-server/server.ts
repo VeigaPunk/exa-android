@@ -8,8 +8,8 @@
  *
  * Route groups (the fixture build rewrites hosts to these prefixes):
  *   https://api.exa.ai  -> /api
- *   https://mcp.exa.ai  -> /mcp-host   (added by a later step)
- *   https://auth.exa.ai -> /auth       (added by a later step)
+ *   https://mcp.exa.ai  -> /mcp-host
+ *   https://auth.exa.ai -> /auth
  *
  * Every /api route requires the API key `fixture-key` in `x-api-key` or
  * `Authorization: Bearer`.
