@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -37,7 +39,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -103,52 +104,59 @@ private fun HomeContent(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Height of the tab's content area before the keyboard takes its share.
         val suggestionCount = if (maxHeight < 560.dp) 3 else 4
-        Column(Modifier.fillMaxSize().imePadding()) {
-            // Header and hero share what the ask bar leaves, so a landscape keyboard squeezes
-            // them out instead of pushing the ask bar's controls under the keyboard.
-            Column(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
-                Row(
-                    Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AccountButton(auth, onClick = onAccount)
+        BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
+            // Scrolls only when the ask bar alone is taller than the window (a landscape keyboard at a
+            // large font). It rests at the bottom, so the bar's controls stay above the keyboard and
+            // the overflow goes off the top instead of squeezing the bar.
+            Column(Modifier.verticalScroll(rememberScrollState(), reverseScrolling = true).heightIn(min = maxHeight)) {
+                // Header, hero and suggestions share what the ask bar leaves, so a short window (landscape,
+                // a large font, the keyboard) shrinks the hero and then scrolls them, never the ask bar.
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).heightIn(min = maxHeight)) {
+                        Row(
+                            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AccountButton(auth, onClick = onAccount)
+                        }
+
+                        HomeHero(Modifier.weight(1f).fillMaxWidth())
+
+                        AnimatedVisibility(
+                            visible = query.isEmpty() && !imeVisible,
+                            enter = fadeIn(tween(200)) + expandVertically(tween(220)),
+                            exit = fadeOut(tween(120)) + shrinkVertically(tween(180)),
+                        ) {
+                            SuggestionList(
+                                suggestions = suggestions.take(suggestionCount),
+                                enabled = !state.submitting,
+                                onSuggestion = onSuggestion,
+                            )
+                        }
+                    }
                 }
 
-                HomeHero(Modifier.weight(1f).fillMaxWidth())
-            }
+                state.error?.let { message ->
+                    ErrorNotice(
+                        message,
+                        Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp),
+                        actionLabel = "Retry",
+                        onAction = onSubmit,
+                    )
+                }
 
-            AnimatedVisibility(
-                visible = query.isEmpty() && !imeVisible,
-                enter = fadeIn(tween(200)) + expandVertically(tween(220)),
-                exit = fadeOut(tween(120)) + shrinkVertically(tween(180)),
-            ) {
-                SuggestionList(
-                    suggestions = suggestions.take(suggestionCount),
-                    enabled = !state.submitting,
-                    onSuggestion = onSuggestion,
+                AskBar(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    onSubmit = onSubmit,
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp),
+                    mode = state.mode,
+                    onModeChange = onModeChange,
+                    focus = state.focus,
+                    onFocusChange = onFocusChange,
                 )
             }
-
-            state.error?.let { message ->
-                ErrorNotice(
-                    message,
-                    Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp),
-                    actionLabel = "Retry",
-                    onAction = onSubmit,
-                )
-            }
-
-            AskBar(
-                value = query,
-                onValueChange = onQueryChange,
-                onSubmit = onSubmit,
-                modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp),
-                mode = state.mode,
-                onModeChange = onModeChange,
-                focus = state.focus,
-                onFocusChange = onFocusChange,
-            )
         }
     }
 }
