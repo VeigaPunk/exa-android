@@ -762,33 +762,32 @@ export function createMcpRoutes(auth: FixtureAuth): RouteGroup {
         progressToken: string | undefined,
         sessionId: string | null,
     ): Response {
+        // Only the tools that tools/list shows for this URL can be called, so an app call to a
+        // tool it never requested with ?tools= fails here as it would on Exa.
+        const available = toolsForRequest(url).map((tool) => tool.name as string);
+        if (!available.includes(name)) {
+            logRequest("POST", url.pathname, `mcp:tools/call:unknown:${name}`);
+            return sseResponse(
+                req,
+                async (write) => {
+                    await write(rpcError(id, -32602, `Unknown tool: ${name}`, { availableTools: available }));
+                },
+                mcpSseOptions(sessionId),
+            );
+        }
+
         if (name === "agent_run") {
             return agentRunResponse(req, url, id, args, progressToken, sessionId);
         }
 
-        let text: string | null = null;
+        let text: string;
         if (name === "web_search_exa") {
             text = webSearchText();
         } else if (name === "web_search_advanced_exa") {
             const category = typeof args.category === "string" ? args.category : undefined;
             text = advancedSearchText(category);
-        } else if (name === "web_fetch_exa") {
+        } else {
             text = "# Fixture page\n\nThis page is served by the exaapk fixture MCP server.";
-        }
-
-        if (text === null) {
-            logRequest("POST", url.pathname, `mcp:tools/call:unknown:${name}`);
-            return sseResponse(
-                req,
-                async (write) => {
-                    await write(
-                        rpcError(id, -32602, `Unknown tool: ${name}`, {
-                            availableTools: toolsForRequest(url).map((tool) => tool.name),
-                        }),
-                    );
-                },
-                mcpSseOptions(sessionId),
-            );
         }
 
         const label = name === "web_search_advanced_exa"
