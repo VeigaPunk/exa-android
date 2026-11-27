@@ -47,7 +47,7 @@ data class LibraryUiState(
 }
 
 /**
- * The parts of a row that depend only on the thread, so they can be cached per `updatedAt`;
+ * The parts of a row that depend only on the thread, so they can be cached per thread;
  * [searchText] is the lower-cased title and questions the search field matches against.
  */
 internal class RowContent(val title: String, val preview: String, val sourceCount: Int, val streaming: Boolean, val searchText: String)

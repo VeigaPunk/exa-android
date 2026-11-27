@@ -63,8 +63,13 @@ class LibraryViewModel(
     val pendingDeletes: StateFlow<List<String>> = pending.asStateFlow()
 
     private val deleteJobs = mutableMapOf<String, Job>()
-    /** Per-thread row content keyed by `updatedAt`; only touched from the sequential flow below. */
-    private val rowCache = HashMap<String, Pair<Long, RowContent>>()
+    /**
+     * Per-thread row content, valid while the repository still holds the same thread object. Not
+     * keyed by `updatedAt`: two saves of a turn can land in the same millisecond, and the second
+     * (the one that ends the turn) must not reuse the row built for the first.
+     * Only touched from the sequential flow below.
+     */
+    private val rowCache = HashMap<String, Pair<SearchThread, RowContent>>()
 
     val state: StateFlow<LibraryUiState> =
         combine(threads.threads, threads.loaded, queryFlow, hidden, tick) { all, ready, q, gone, _ ->
@@ -82,8 +87,8 @@ class LibraryViewModel(
             )
 
     private fun cachedContent(thread: SearchThread): RowContent {
-        rowCache[thread.id]?.let { (updatedAt, content) -> if (updatedAt == thread.updatedAt) return content }
-        return rowContent(thread).also { rowCache[thread.id] = thread.updatedAt to it }
+        rowCache[thread.id]?.let { (cached, content) -> if (cached === thread) return content }
+        return rowContent(thread).also { rowCache[thread.id] = thread to it }
     }
 
     fun onQueryChange(value: String) {

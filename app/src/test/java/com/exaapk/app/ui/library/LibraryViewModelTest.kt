@@ -107,6 +107,19 @@ class LibraryViewModelTest {
     }
 
     @Test
+    fun aTurnThatEndsInTheSameMillisecondStopsShowingAsStreaming() = runTest {
+        val live = thread("fast", "Fast failure", at(2025, 11, 21, 9), answer = "", status = TurnStatus.STREAMING)
+        val repo = FakeThreads(listOf(live))
+        val vm = viewModel(repo)
+        assertTrue(vm.state.value.sections.single().rows.single().streaming)
+
+        // The engine stamps both saves with the clock, so a turn that fails at once keeps its updatedAt.
+        repo.upsert(live.copy(turns = live.turns.map { it.copy(status = TurnStatus.FAILED, error = "Upstream model failed") }))
+
+        assertFalse(vm.state.value.sections.single().rows.single().streaming)
+    }
+
+    @Test
     fun searchMatchesTitlesAndQuestionsCaseInsensitively() = runTest {
         val vm = viewModel(
             FakeThreads(
