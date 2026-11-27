@@ -273,6 +273,15 @@ class McpExaBackendTest {
     }
 
     @Test
+    fun discoverWithMalformedSearchJsonFailsInsteadOfLookingEmpty() = runTest {
+        server.onTool(ADVANCED_SEARCH, { server.result(it, """{"content":[{"type":"text","text":"<html>Sign in to the Wi-Fi network</html>"}]}""") })
+
+        val failure = runCatching { backend().discover(DiscoverTopic.TOP) }.exceptionOrNull() as ExaException
+
+        assertEquals(ExaException.Kind.SERVER, failure.kind)
+    }
+
+    @Test
     fun failedAgentRunReportsItsReason() = runTest {
         scriptSearch()
         server.onTool(AGENT_RUN, { server.result(it, McpFixtures.AGENT_FAILED_RESULT) })

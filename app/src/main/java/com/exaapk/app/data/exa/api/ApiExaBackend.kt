@@ -350,7 +350,8 @@ class ApiExaBackend(
     }
 
     private fun parseSearchResults(body: String): List<DiscoverItem> {
-        val results = parseJsonObject(body)?.get("results") as? JsonArray ?: return emptyList()
+        val results = parseJsonObject(body)?.get("results") as? JsonArray
+            ?: throw ExaException(ExaException.Kind.SERVER, SERVER_MESSAGE)
         return results.mapNotNull { element ->
             val result = element as? JsonObject ?: return@mapNotNull null
             val title = result.string("title")?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null

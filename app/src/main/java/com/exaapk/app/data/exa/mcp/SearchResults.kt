@@ -58,8 +58,9 @@ internal object SearchResults {
 
     /** `web_search_advanced_exa` text: the Exa search response as JSON (`results[]` with url, title, image, highlights …). */
     fun parseAdvanced(json: Json, text: String): List<DiscoverItem> {
-        val root = runCatching { json.parseToJsonElement(text) }.getOrNull().asObject ?: return emptyList()
-        return root["results"].asArray.orEmpty().mapNotNull { element ->
+        val root = runCatching { json.parseToJsonElement(text) }.getOrNull().asObject ?: throw McpErrors.unreadable()
+        val results = root["results"].asArray ?: throw McpErrors.unreadable()
+        return results.mapNotNull { element ->
             val result = element.asObject ?: return@mapNotNull null
             val url = result["url"].asString?.takeIf(::isWebUrl) ?: return@mapNotNull null
             DiscoverItem(

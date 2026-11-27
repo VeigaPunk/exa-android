@@ -507,6 +507,18 @@ class ApiExaBackendTest {
     }
 
     @Test
+    fun discoverWithANonJson200FailsInsteadOfLookingEmpty() = runTest {
+        server.enqueue(
+            MockResponse.Builder().code(200).setHeader("Content-Type", "text/html")
+                .body("<html><body>Sign in to the Wi-Fi network</body></html>").build(),
+        )
+
+        val failure = runCatching { backend().discover(DiscoverTopic.TOP) }.exceptionOrNull() as ExaException
+
+        assertEquals(ExaException.Kind.SERVER, failure.kind)
+    }
+
+    @Test
     fun bearerCredentialFailsWithoutNetwork() = runTest {
         auth.current = Credential.Bearer("oauth-token")
 
