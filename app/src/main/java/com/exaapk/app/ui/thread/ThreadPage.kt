@@ -183,7 +183,8 @@ internal fun ThreadPage(
     var sourcesTurnId by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var showExport by rememberSaveable { mutableStateOf(false) }
-    var exporting by rememberSaveable { mutableStateOf(false) }
+    // Not saveable: the export runs in this composition's scope, so a recreated page has none in flight.
+    var exporting by remember { mutableStateOf(false) }
     // Survives the document picker recreating the activity; the result exports the current thread.
     var pendingExportFormat by rememberSaveable { mutableStateOf<ThreadExportFormat?>(null) }
     val context = LocalContext.current
