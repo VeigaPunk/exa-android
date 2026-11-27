@@ -20,6 +20,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
@@ -40,7 +41,7 @@ class LibraryViewModel(
     computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     /** Unlike viewModelScope, this must survive the screen until committed deletes are written. */
     private val deleteScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
-    /** Keeps the search text across process death. */
+    /** Keeps the search text, and deletes still waiting for Undo, across process death. */
     private val savedState: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
 
@@ -52,7 +53,15 @@ class LibraryViewModel(
     private val tick = MutableStateFlow(0)
 
     /** Deleted ids hidden right away; the repository copy stays until the undo window closes. */
-    private val hidden = MutableStateFlow<Set<String>>(emptySet())
+    private val hidden = MutableStateFlow(savedState.get<List<String>>(PENDING_KEY).orEmpty().toSet())
+    private val pending = MutableStateFlow(savedState.get<List<String>>(PENDING_KEY).orEmpty())
+
+    /**
+     * Deletes still offering Undo, oldest first. Kept here rather than in the snackbar's coroutine,
+     * so a rotation or process death inside the undo window offers Undo again instead of deciding.
+     */
+    val pendingDeletes: StateFlow<List<String>> = pending.asStateFlow()
+
     private val deleteJobs = mutableMapOf<String, Job>()
     /** Per-thread row content keyed by `updatedAt`; only touched from the sequential flow below. */
     private val rowCache = HashMap<String, Pair<Long, RowContent>>()
@@ -89,6 +98,7 @@ class LibraryViewModel(
         val thread = threads.threads.value.firstOrNull { it.id == id } ?: return false
         if (thread.turns.lastOrNull()?.status == TurnStatus.STREAMING) engine.stop(id)
         hidden.update { it + id }
+        setPending(pending.value - id + id)
         return true
     }
 
@@ -96,14 +106,21 @@ class LibraryViewModel(
     fun undoDelete(id: String) {
         deleteJobs.remove(id)?.cancel()
         hidden.update { it - id }
+        setPending(pending.value - id)
     }
 
     /** The undo window for [id] closed; run the real delete independently of [viewModelScope]. */
     fun forgetDeleted(id: String) {
         if (id !in hidden.value || deleteJobs.containsKey(id)) return
+        setPending(pending.value - id)
         deleteJobs[id] = deleteScope.launch {
             withContext(NonCancellable) { threads.delete(id) }
         }
+    }
+
+    private fun setPending(ids: List<String>) {
+        pending.value = ids
+        savedState[PENDING_KEY] = ArrayList(ids)
     }
 
     override fun onCleared() {
@@ -113,5 +130,6 @@ class LibraryViewModel(
 
     private companion object {
         const val QUERY_KEY = "query"
+        const val PENDING_KEY = "pendingDeletes"
     }
 }

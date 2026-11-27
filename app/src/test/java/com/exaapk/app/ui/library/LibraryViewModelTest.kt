@@ -174,6 +174,38 @@ class LibraryViewModelTest {
     }
 
     @Test
+    fun aDeleteInTheUndoWindowSurvivesProcessDeathAndCanStillBeUndone() = runTest {
+        val repo = FakeThreads(listOf(thread("a", "Tides", at(2025, 11, 21, 8)), thread("b", "Rome", at(2025, 11, 21, 7))))
+        val saved = SavedStateHandle()
+        viewModel(repo, saved = saved).delete("a")
+
+        val restored = viewModel(repo, saved = saved)
+        assertEquals(listOf("b"), restored.state.value.sections.flatMap { s -> s.rows.map { it.id } })
+
+        restored.undoDelete("a")
+        assertEquals(listOf("a", "b"), restored.state.value.sections.flatMap { s -> s.rows.map { it.id } })
+        assertEquals(listOf("a", "b"), repo.threads.value.map { it.id })
+    }
+
+    @Test
+    fun deletesStayPendingUntilUndoneOrCommitted() = runTest {
+        val repo = FakeThreads(listOf(thread("a", "Tides", at(2025, 11, 21, 8)), thread("b", "Rome", at(2025, 11, 21, 7))))
+        val saved = SavedStateHandle()
+        val vm = viewModel(repo, saved = saved)
+        vm.delete("a")
+        vm.delete("b")
+        assertEquals(listOf("a", "b"), vm.pendingDeletes.value)
+        // After process death the restored screen sees the same offers.
+        assertEquals(listOf("a", "b"), viewModel(repo, saved = saved).pendingDeletes.value)
+
+        vm.undoDelete("a")
+        vm.forgetDeleted("b")
+        testScheduler.advanceUntilIdle()
+        assertTrue(vm.pendingDeletes.value.isEmpty())
+        assertEquals(listOf("a"), repo.threads.value.map { it.id })
+    }
+
+    @Test
     fun clearingTheScreenCommitsAPendingDelete() = runTest {
         val repo = FakeThreads(listOf(thread("a", "Tides", at(2025, 11, 21, 8))))
         val store = ViewModelStore()

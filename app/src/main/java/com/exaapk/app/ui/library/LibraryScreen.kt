@@ -1,5 +1,6 @@
 package com.exaapk.app.ui.library
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -96,9 +97,10 @@ fun LibraryScreen(container: AppContainer, onOpenThread: (String) -> Unit, onOpe
         LibraryViewModel(container.threads, container.engine, savedState = createSavedStateHandle())
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val pendingDeletes by viewModel.pendingDeletes.collectAsStateWithLifecycle()
     val auth by container.auth.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
+    val activity = LocalActivity.current
 
     // Keeps "5m ago" and the day groups current while the tab is shown.
     LaunchedEffect(viewModel) {
@@ -108,20 +110,21 @@ fun LibraryScreen(container: AppContainer, onOpenThread: (String) -> Unit, onOpe
         }
     }
 
-    val onDelete: (String) -> Boolean = { id ->
-        viewModel.delete(id).also { deleted ->
-            if (deleted) {
-                scope.launch {
-                    var undo = false
-                    try {
-                        undo = snackbar.showSnackbar(
-                            message = "Thread deleted",
-                            actionLabel = "Undo",
-                            duration = SnackbarDuration.Short,
-                        ) == SnackbarResult.ActionPerformed
-                    } finally {
-                        if (undo) viewModel.undoDelete(id) else viewModel.forgetDeleted(id)
-                    }
+    // One Undo offer at a time, oldest delete first. A rotation cancels the offer without deciding:
+    // the delete stays pending in the ViewModel and the recreated screen offers Undo again.
+    pendingDeletes.firstOrNull()?.let { id ->
+        LaunchedEffect(id) {
+            var result: SnackbarResult? = null
+            try {
+                result = snackbar.showSnackbar(
+                    message = "Thread deleted",
+                    actionLabel = "Undo",
+                    duration = SnackbarDuration.Short,
+                )
+            } finally {
+                when {
+                    result == SnackbarResult.ActionPerformed -> viewModel.undoDelete(id)
+                    result != null || activity?.isChangingConfigurations != true -> viewModel.forgetDeleted(id)
                 }
             }
         }
@@ -134,7 +137,7 @@ fun LibraryScreen(container: AppContainer, onOpenThread: (String) -> Unit, onOpe
         snackbar = snackbar,
         onQueryChange = viewModel::onQueryChange,
         onOpen = onOpenThread,
-        onDelete = onDelete,
+        onDelete = viewModel::delete,
         onAccount = onOpenSettings,
     )
 }
