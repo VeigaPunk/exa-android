@@ -1,6 +1,5 @@
 package com.exaapk.app.ui.thread
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import androidx.browser.customtabs.CustomTabColorSchemeParams
@@ -15,35 +14,48 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 /**
- * Opens [url] in a Custom Tab themed like the app; falls back to any app that can view it.
- * Returns false when nothing on the device can open the link.
+ * Opens a web [url] in a Custom Tab themed like the app; falls back to any app that can view it.
+ * Any other link is ignored (and counts as handled): answers and sources come from web pages, and
+ * a `file:` link would crash the app while other schemes jump into apps behind arbitrary text.
+ * Returns false when nothing on the device can open the web link.
  */
 internal fun openLink(context: Context, url: String, colors: ExaColors): Boolean {
+    if (!isWebLink(url)) return true
     val uri = runCatching { url.trim().toUri() }.getOrNull() ?: return false
-    val scheme = uri.scheme?.lowercase()
-    if (scheme == "http" || scheme == "https") {
-        val toolbar = CustomTabColorSchemeParams.Builder()
-            .setToolbarColor(colors.background.toArgb())
-            .setNavigationBarColor(colors.background.toArgb())
-            .build()
-        val intent = CustomTabsIntent.Builder()
-            .setShowTitle(true)
-            .setColorScheme(if (colors.isDark) CustomTabsIntent.COLOR_SCHEME_DARK else CustomTabsIntent.COLOR_SCHEME_LIGHT)
-            .setDefaultColorSchemeParams(toolbar)
-            .build()
-        try {
-            intent.launchUrl(context, uri)
-            return true
-        } catch (_: ActivityNotFoundException) {
-            // No Custom Tabs browser: try a plain VIEW intent below.
-        }
+    val toolbar = CustomTabColorSchemeParams.Builder()
+        .setToolbarColor(colors.background.toArgb())
+        .setNavigationBarColor(colors.background.toArgb())
+        .build()
+    val intent = CustomTabsIntent.Builder()
+        .setShowTitle(true)
+        .setColorScheme(if (colors.isDark) CustomTabsIntent.COLOR_SCHEME_DARK else CustomTabsIntent.COLOR_SCHEME_LIGHT)
+        .setDefaultColorSchemeParams(toolbar)
+        .build()
+    // RuntimeException rather than ActivityNotFoundException alone: a browser that refuses the intent
+    // throws SecurityException, and a tap must never crash the app.
+    try {
+        intent.launchUrl(context, uri)
+        return true
+    } catch (_: RuntimeException) {
+        // No usable Custom Tabs browser: try a plain VIEW intent below.
     }
     return try {
         context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         true
-    } catch (_: ActivityNotFoundException) {
+    } catch (_: RuntimeException) {
         false
     }
+}
+
+/** True for an http or https URL with a host: the only links the app opens. */
+internal fun isWebLink(url: String): Boolean {
+    val value = url.trim()
+    val scheme = value.substringBefore(':', missingDelimiterValue = "")
+    if (!scheme.equals("http", ignoreCase = true) && !scheme.equals("https", ignoreCase = true)) return false
+    val rest = value.substring(scheme.length + 1)
+    if (!rest.startsWith("//")) return false
+    val authority = rest.substring(2).takeWhile { it != '/' && it != '?' && it != '#' }
+    return authority.substringAfterLast('@').substringBefore(':').isNotBlank()
 }
 
 internal fun shareText(context: Context, subject: String, text: String) {
