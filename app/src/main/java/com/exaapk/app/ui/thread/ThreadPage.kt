@@ -287,7 +287,8 @@ internal fun ThreadPage(
         if (completedTurnId == null || alreadyFinished || !follow) return@LaunchedEffect
         // A completion adds actions, images and Related after the last streamed delta.
         // Reveal the end once; later recompositions and returning to the thread must not jump.
-        snapshotFlow { !placingTurn && fillerPx >= 0 }.first { it }
+        // Before the list's first layout its item count is 0, which would make the index -1.
+        snapshotFlow { !placingTurn && listState.layoutInfo.totalItemsCount > 0 }.first { it }
         listState.scrollToItem(listState.layoutInfo.totalItemsCount - 1)
     }
     val showJump by remember { derivedStateOf { !follow && listState.canScrollForward } }
