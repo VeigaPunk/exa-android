@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -74,6 +75,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -316,11 +318,21 @@ internal fun SettingsContent(
             }
 
             Section("About") {
-                SettingRow(
-                    icon = Icons.Outlined.Info,
-                    title = "Version",
-                    trailing = { Text(version, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted) },
-                )
+                // On a narrow screen at a large font the version goes under the label; beside it, it
+                // would squeeze "Version" until the word broke.
+                BoxWithConstraints {
+                    val measurer = rememberTextMeasurer()
+                    val valueStyle = MaterialTheme.typography.bodyMedium
+                    val textWidth = measurer.measure("Version", MaterialTheme.typography.bodyLarge).size.width +
+                        measurer.measure(version, valueStyle).size.width
+                    val stacked = with(LocalDensity.current) { textWidth.toDp() } > maxWidth - SettingRowChrome
+                    SettingRow(
+                        icon = Icons.Outlined.Info,
+                        title = "Version",
+                        subtitle = version.takeIf { stacked },
+                        trailing = { if (!stacked) Text(version, style = valueStyle, color = colors.textMuted) },
+                    )
+                }
                 RowDivider()
                 SettingRow(
                     icon = Icons.Outlined.Description,
@@ -518,6 +530,9 @@ private fun Card(content: @Composable ColumnScope.() -> Unit) {
 private fun RowDivider() {
     HorizontalDivider(Modifier.padding(start = 16.dp), thickness = Dp.Hairline, color = ExaTheme.colors.border)
 }
+
+/** Width a [SettingRow] takes besides its title and trailing content: padding, icon and gaps. */
+private val SettingRowChrome = 16.dp * 2 + 20.dp + 14.dp + 12.dp
 
 @Composable
 private fun SettingRow(
