@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
@@ -206,6 +207,7 @@ private fun SuggestionList(suggestions: List<Suggestion>, enabled: Boolean, onSu
                 Modifier
                     .fillMaxWidth()
                     .clickable(enabled = enabled, role = Role.Button, onClickLabel = "Ask") { onSuggestion(suggestion.text) }
+                    .heightIn(min = 48.dp)
                     .padding(horizontal = 24.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
