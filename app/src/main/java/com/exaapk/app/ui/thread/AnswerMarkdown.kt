@@ -29,18 +29,19 @@ import com.mikepenz.markdown.compose.elements.LocalTableRowIndex
 import com.mikepenz.markdown.compose.elements.MarkdownTable
 import com.mikepenz.markdown.compose.elements.MarkdownTableHeader
 import com.mikepenz.markdown.compose.elements.MarkdownTableRow
-import com.mikepenz.markdown.coil3.Coil3ImageTransformerImpl
 import com.mikepenz.markdown.compose.extendedspans.ExtendedSpans
 import com.mikepenz.markdown.compose.extendedspans.RoundedCornerSpanPainter
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
+import com.mikepenz.markdown.model.MarkdownAnnotator
 import com.mikepenz.markdown.model.markdownAnnotator
 import com.mikepenz.markdown.model.markdownDimens
 import com.mikepenz.markdown.model.markdownExtendedSpans
 import com.mikepenz.markdown.model.markdownPadding
 import com.mikepenz.markdown.model.rememberMarkdownState
 import org.intellij.markdown.MarkdownElementTypes
+import org.intellij.markdown.ast.findChildOfType
 import org.intellij.markdown.ast.getTextInNode
 
 /** Narrow no-break space: glues a citation pill to the word before it and pads the number inside. */
@@ -89,22 +90,7 @@ internal fun AnswerMarkdown(
             pressedStyle = SpanStyle(color = colors.onAccent, background = colors.accent),
         )
     }
-    val annotator = remember(citationStyle) {
-        markdownAnnotator { content, child ->
-            if (child.type != MarkdownElementTypes.INLINE_LINK) return@markdownAnnotator false
-            val destination = child.children
-                .firstOrNull { it.type == MarkdownElementTypes.LINK_DESTINATION }
-                ?.getTextInNode(content)
-                ?.toString()
-                ?: return@markdownAnnotator false
-            val number = Citations.numberOf(destination) ?: return@markdownAnnotator false
-            append(NNBSP)
-            withLink(LinkAnnotation.Url(destination, citationStyle)) {
-                append("$NNBSP$number$NNBSP")
-            }
-            true
-        }
-    }
+    val annotator = remember(citationStyle) { answerAnnotator(citationStyle) }
     val extendedSpans = markdownExtendedSpans {
         remember {
             ExtendedSpans(
@@ -175,11 +161,39 @@ internal fun AnswerMarkdown(
                 tableCornerSize = 12.dp,
             ),
             components = markdownComponents(table = { AnswerTable(it) }),
-            imageTransformer = Coil3ImageTransformerImpl,
             annotator = annotator,
             extendedSpans = extendedSpans,
         )
     }
+}
+
+/**
+ * Turns citation markers into pills styled with [citationStyle], and images into their alt text.
+ * Images are never loaded: an answer is built from web pages, and an image URL chosen by one
+ * could carry the conversation to any host the moment the answer renders.
+ */
+internal fun answerAnnotator(citationStyle: TextLinkStyles): MarkdownAnnotator = markdownAnnotator { content, child ->
+    if (child.type == MarkdownElementTypes.IMAGE) {
+        val link = child.children.firstOrNull { it.children.isNotEmpty() }
+        val alt = (link?.findChildOfType(MarkdownElementTypes.LINK_TEXT) ?: link?.findChildOfType(MarkdownElementTypes.LINK_LABEL))
+            ?.getTextInNode(content)
+            ?.trim('[', ']')
+            ?.trim()
+        if (!alt.isNullOrEmpty()) append(alt)
+        return@markdownAnnotator true
+    }
+    if (child.type != MarkdownElementTypes.INLINE_LINK) return@markdownAnnotator false
+    val destination = child.children
+        .firstOrNull { it.type == MarkdownElementTypes.LINK_DESTINATION }
+        ?.getTextInNode(content)
+        ?.toString()
+        ?: return@markdownAnnotator false
+    val number = Citations.numberOf(destination) ?: return@markdownAnnotator false
+    append(NNBSP)
+    withLink(LinkAnnotation.Url(destination, citationStyle)) {
+        append("$NNBSP$number$NNBSP")
+    }
+    true
 }
 
 @Composable
