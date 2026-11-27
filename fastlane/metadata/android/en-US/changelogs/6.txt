@@ -1,0 +1,10 @@
+Fixes from a second review of 0.3.0.
+
+- Source cards show their titles
+- A reopened thread shows its question, not the end of its answer
+- A quick double Back no longer leaves a blank screen
+- Buttons, chips and sheets fit large text and landscape
+- Mode, topic and Undo survive the app being closed in the background
+- Answers no longer load inline images or open non-web links
+- The API key and tokens are never sent along a redirect
+- Screen readers hear "Loading"; licences list every library
