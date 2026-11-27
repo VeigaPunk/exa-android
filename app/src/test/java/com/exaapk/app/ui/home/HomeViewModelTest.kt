@@ -114,4 +114,21 @@ class HomeViewModelTest {
 
         assertEquals("Best hikes near", HomeViewModel(FakeEngine(), settings, saved).query)
     }
+
+    @Test
+    fun pickedModeAndFocusAreRestoredFromSavedState() = runTest {
+        val saved = SavedStateHandle()
+        HomeViewModel(FakeEngine(), settings, saved).apply {
+            onModeChange(SearchMode.RESEARCH)
+            onFocusChange(Focus.ACADEMIC)
+        }
+
+        val engine = FakeEngine()
+        val restored = HomeViewModel(engine, settings, saved)
+        assertEquals(SearchMode.RESEARCH, restored.state.value.mode)
+        assertEquals(Focus.ACADEMIC, restored.state.value.focus)
+        restored.submitSuggestion("How do vaccines train the immune system?")
+        assertEquals(SearchMode.RESEARCH, engine.asks.single().mode)
+        assertEquals(Focus.ACADEMIC, engine.asks.single().focus)
+    }
 }
