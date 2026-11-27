@@ -238,6 +238,20 @@ class McpExaBackendTest {
     }
 
     @Test
+    fun agentMarkersNeverResolveAgainstTheEarlySearchList() = runTest {
+        scriptSearch()
+        val structured = """{"success":true,"id":"agent_run_x","status":"completed","outputReady":true,""" +
+            """"output":{"text":"t","structured":{"answer":"Batteries degrade through SEI growth [1].","sources":[],"relatedQuestions":[]},"grounding":[]}}"""
+        server.onTool(AGENT_RUN, { server.result(it, """{"content":[{"type":"text","text":"x"}],"structuredContent":$structured}""") })
+
+        val events = backend().ask(question).toList()
+
+        val lastSources = events.filterIsInstance<AnswerEvent.Sources>().last().sources
+        val answer = events.filterIsInstance<AnswerEvent.TextDelta>().joinToString("") { it.text }
+        assertTrue("answer '$answer' keeps [1] while its sources are ${lastSources.map { it.url }}", lastSources.isEmpty())
+    }
+
+    @Test
     fun toolErrorResultBecomesExaException() = runTest {
         server.onTool(WEB_SEARCH, { server.result(it, McpFixtures.INVALID_KEY_TOOL_RESULT) })
 
