@@ -2,6 +2,7 @@ package com.exaapk.app.data.auth
 
 import com.exaapk.app.core.ExaException
 import kotlinx.coroutines.test.runTest
+import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -44,6 +45,26 @@ class ApiKeyValidatorTest {
         val request = exa.requestsTo("/websets/v0/teams/me").first()
         assertEquals("GET", request.method)
         assertEquals("exa-key-0123456789", request.headers["x-api-key"])
+    }
+
+    @Test
+    fun redirectIsNotFollowedWithTheKey() = runTest {
+        val elsewhere = MockWebServer().apply { start() }
+        val api = MockWebServer().apply { start() }
+        try {
+            elsewhere.enqueue(jsonResponse(200, "{}"))
+            api.enqueue(MockResponse.Builder().code(307).setHeader("Location", elsewhere.url("/steal").toString()).build())
+            try {
+                ApiKeyValidator(testHttp, api.url("/").toString()).validate("exa-key-0123456789")
+                fail("expected ExaException")
+            } catch (e: ExaException) {
+                assertEquals(ExaException.Kind.NETWORK, e.kind)
+            }
+            assertEquals(0, elsewhere.requestCount)
+        } finally {
+            elsewhere.close()
+            api.close()
+        }
     }
 
     @Test

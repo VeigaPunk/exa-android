@@ -67,9 +67,12 @@ internal class OAuthClient(
         http.newBuilder().followRedirects(false).followSslRedirects(false).build()
     }
 
-    /** Revocation is best effort during sign-out, so it may not hold the user up for long. */
+    /**
+     * Revocation is best effort during sign-out, so it may not hold the user up for long. Like the
+     * token requests it carries a token in its body, which a 307/308 would resend to another host.
+     */
     private val revoker: OkHttpClient by lazy {
-        http.newBuilder().callTimeout(5, TimeUnit.SECONDS).build()
+        noRedirects.newBuilder().callTimeout(5, TimeUnit.SECONDS).build()
     }
 
     /** The server's metadata document; fields it omits (or an unusable document) fall back to Exa's known paths. */
@@ -190,7 +193,8 @@ internal class OAuthClient(
             .header("Accept", "application/json")
             .post(form)
             .build()
-        val body = execute(request)
+        // The form carries the code and verifier or the refresh token: never resend it to a redirect target.
+        val body = execute(request, noRedirects)
         val accessToken = body.string("access_token") ?: throw unexpectedResponse()
         return TokenResponse(
             accessToken = accessToken,
@@ -201,9 +205,9 @@ internal class OAuthClient(
     }
 
     /** Sends [request] and returns its JSON object body, mapping every failure to the documented exceptions. */
-    private suspend fun execute(request: Request): JsonObject {
+    private suspend fun execute(request: Request, client: OkHttpClient = http): JsonObject {
         val result = try {
-            http.send(request)
+            client.send(request)
         } catch (e: IOException) {
             throw networkError(e)
         }

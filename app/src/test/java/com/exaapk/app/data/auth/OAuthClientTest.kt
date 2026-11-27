@@ -8,6 +8,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -171,6 +175,36 @@ class OAuthClientTest {
             } catch (e: ExaException) {
                 assertEquals(ExaException.Kind.SERVER, e.kind)
             }
+        }
+    }
+
+    @Test
+    fun tokenSecretsAreNotResentToARedirectTarget() = runTest {
+        val elsewhere = MockWebServer()
+        elsewhere.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = jsonResponse(200, tokenJson("at-x", "rt-x"))
+        }
+        elsewhere.start()
+        try {
+            val moved = MockResponse.Builder().code(307).setHeader("Location", elsewhere.url("/token").toString()).build()
+            exa.token = { moved }
+            val calls = listOf<suspend () -> Unit>(
+                { client.exchangeCode("${exa.issuer}/oauth/token", "mcp_abc", "code-1", "verifier-1") },
+                { client.refresh("${exa.issuer}/oauth/token", "mcp_abc", "rt") },
+            )
+            calls.forEachIndexed { i, call ->
+                try {
+                    call()
+                    fail("call $i: expected ExaException")
+                } catch (e: ExaException) {
+                    assertEquals(ExaException.Kind.SERVER, e.kind)
+                }
+            }
+            // The fake answers the token path with the redirect; revocation is best effort and stops there.
+            client.revoke("${exa.issuer}/oauth/token", "mcp_abc", "rt", "refresh_token")
+            assertEquals(0, elsewhere.requestCount)
+        } finally {
+            elsewhere.close()
         }
     }
 
