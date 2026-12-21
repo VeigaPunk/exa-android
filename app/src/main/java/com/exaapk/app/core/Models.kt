@@ -45,9 +45,11 @@ data class Source(
     val snippet: String? = null,
 ) {
     /** Host without a leading "www."; the raw url when it has no host. */
-    val domain: String
-        get() = runCatching { java.net.URI(url).host }.getOrNull()?.removePrefix("www.") ?: url
+    val domain: String get() = domainOf(url)
 }
+
+private fun domainOf(url: String): String =
+    runCatching { java.net.URI(url).host }.getOrNull()?.removePrefix("www.") ?: url
 
 @Serializable
 enum class TurnStatus { STREAMING, COMPLETE, FAILED, STOPPED }
@@ -111,8 +113,7 @@ data class DiscoverItem(
     val favicon: String? = null,
     val publishedDate: String? = null,
 ) {
-    val domain: String
-        get() = runCatching { java.net.URI(url).host }.getOrNull()?.removePrefix("www.") ?: url
+    val domain: String get() = domainOf(url)
 }
 
 @Serializable
