@@ -62,10 +62,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -368,13 +368,13 @@ private fun RowMeta(row: LibraryRow) {
 
 @Composable
 private fun StreamingDot() {
-    val pulse by rememberInfiniteTransition(label = "streaming").animateFloat(
+    val pulse = rememberInfiniteTransition(label = "streaming").animateFloat(
         initialValue = 1f,
         targetValue = 0.3f,
         animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
         label = "streaming-alpha",
     )
-    Box(Modifier.size(7.dp).alpha(pulse).clip(CircleShape).background(ExaTheme.colors.accent))
+    Box(Modifier.size(7.dp).graphicsLayer { alpha = pulse.value }.clip(CircleShape).background(ExaTheme.colors.accent))
 }
 
 @Composable
