@@ -1,0 +1,6 @@
+- Library search also looks inside answers
+- "Ask Exa" in the share sheet and text-selection menu; nothing is sent until you tap Send
+- Smoother long answers while they stream, and less written to storage
+- Citations in nested list paragraphs work
+- Source images that fail to load no longer leave blank tiles
+- Better TalkBack headings and larger touch targets
