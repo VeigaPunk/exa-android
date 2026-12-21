@@ -92,8 +92,18 @@ android {
                 "/META-INF/NOTICE*",
                 "/META-INF/*.kotlin_module",
                 "/META-INF/versions/9/OSGI-INF/MANIFEST.MF",
+                // Read only by kotlin-reflect and the coroutines debugger, neither of which is in the app.
+                "/kotlin/**",
+                "/DebugProbesKt.bin",
             )
         }
+    }
+}
+
+androidComponents {
+    // Library version markers, read by Layout Inspector: kept in debug builds only.
+    onVariants { variant ->
+        if (variant.buildType != "debug") variant.packaging.resources.excludes.add("/META-INF/*.version")
     }
 }
 
@@ -120,7 +130,6 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
 
     implementation(libs.okhttp)
-    implementation(libs.okhttp.sse)
 
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
