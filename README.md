@@ -112,7 +112,7 @@ that still builds against 36:
 | navigation-compose | 2.9.8 | 2.10.0 |
 | androidx.core | 1.18.0 | 1.19.x |
 | lifecycle (compose) | 2.10.0 | 2.11.0 |
-| OkHttp / okhttp-sse / mockwebserver3 | 5.4.0 | 5.5.0 |
+| OkHttp / mockwebserver3 | 5.4.0 | 5.5.0 |
 | Coil 3 | 3.5.0 | 3.6.x |
 | multiplatform-markdown-renderer | 0.41.0 | 0.42.0 |
 
