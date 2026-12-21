@@ -26,10 +26,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CollectionsBookmark
@@ -71,6 +73,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -163,7 +166,7 @@ private fun LibraryContent(
                     "Library",
                     style = MaterialTheme.typography.headlineMedium,
                     color = ExaTheme.colors.textPrimary,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).semantics { heading() },
                 )
                 AccountButton(auth, onClick = onAccount)
             }
@@ -196,7 +199,7 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit, modifier
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 44.dp)
+            .heightIn(min = 48.dp)
             .clip(CircleShape)
             .background(colors.surfaceSunken)
             .padding(start = 14.dp),
@@ -214,7 +217,8 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit, modifier
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
             decorationBox = { inner ->
-                Box(contentAlignment = Alignment.CenterStart) {
+                // The field is as tall as the bar, so a tap anywhere beside the icon starts typing.
+                Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
                     if (query.isEmpty()) {
                         Text("Search your threads", style = MaterialTheme.typography.bodyLarge, color = colors.textSubtle, maxLines = 1)
                     }
@@ -223,8 +227,7 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit, modifier
             },
         )
         if (query.isNotEmpty()) {
-            // Capped at the field's height so the clear button does not make the field jump when text appears.
-            IconButton(onClick = { onQueryChange("") }, modifier = Modifier.padding(start = 4.dp, end = 4.dp).heightIn(max = 44.dp)) {
+            IconButton(onClick = { onQueryChange("") }, modifier = Modifier.padding(horizontal = 4.dp)) {
                 Icon(Icons.Outlined.Close, contentDescription = "Clear search", tint = colors.textMuted, modifier = Modifier.size(18.dp))
             }
         }
@@ -241,7 +244,7 @@ private fun ThreadList(sections: List<LibrarySection>, onOpen: (String) -> Unit,
                     section.group.label,
                     style = MaterialTheme.typography.labelMedium,
                     color = ExaTheme.colors.textSubtle,
-                    modifier = Modifier.animateItem().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 4.dp),
+                    modifier = Modifier.animateItem().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 4.dp).semantics { heading() },
                 )
             }
             items(section.rows, key = { it.id }, contentType = { "thread" }) { row ->
@@ -381,7 +384,8 @@ private fun StreamingDot() {
 private fun EmptyNotice(icon: @Composable (Color) -> Unit, title: String, body: String) {
     val colors = ExaTheme.colors
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 40.dp).padding(bottom = 56.dp),
+        // Scrolls when the keyboard or a large font leaves less room than the text needs.
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 40.dp).padding(bottom = 56.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
