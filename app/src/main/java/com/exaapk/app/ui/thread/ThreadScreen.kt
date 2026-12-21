@@ -70,6 +70,9 @@ fun ThreadScreen(container: AppContainer, threadId: String, onBack: () -> Unit, 
         viewModel.messages.collect { snackbar.showSnackbar(it) }
     }
 
+    fun share(subject: String, text: String) {
+        if (!shareText(context, subject, text)) viewModel.showMessage("This is too long to share. Export the thread instead.")
+    }
     val callbacks = remember(viewModel, context, colors, onBack) {
         ThreadCallbacks(
             onBack = onBack,
@@ -88,9 +91,9 @@ fun ThreadScreen(container: AppContainer, threadId: String, onBack: () -> Unit, 
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) snackbar.showSnackbar("Copied to clipboard")
                 }
             },
-            onShare = { turn -> shareText(context, subject = turn.query, text = turn.shareableText()) },
+            onShare = { turn -> share(subject = turn.query, text = turn.shareableText()) },
             onShareThread = {
-                lastShown.thread?.let { thread -> shareText(context, subject = thread.title, text = thread.shareableText()) }
+                lastShown.thread?.let { thread -> share(subject = thread.title, text = thread.shareableText()) }
             },
             onDelete = {
                 deleting = true
