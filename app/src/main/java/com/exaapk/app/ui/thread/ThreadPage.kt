@@ -119,10 +119,14 @@ internal class ThreadCallbacks(
     val onDelete: () -> Unit,
 )
 
-/** One LazyColumn item. A turn is split into several so long threads stay cheap to scroll. */
 private enum class RowKind { DIVIDER, QUESTION, PROGRESS, SOURCES, SKELETON, ANSWER, IMAGES, ERROR, STOPPED, ACTIONS, RELATED }
 
-private class PageRow(val kind: RowKind, val turn: Turn, val lastTurn: Boolean = false) {
+/**
+ * One LazyColumn item. A turn is split into several so long threads stay cheap to scroll. Immutable
+ * and compared by value, so the rows of finished turns are skipped while another turn streams.
+ */
+@Immutable
+private data class PageRow(val kind: RowKind, val turn: Turn, val lastTurn: Boolean) {
     val key: String = rowKey(kind, turn.id)
 }
 
@@ -354,7 +358,7 @@ internal fun ThreadPage(
                         row = row,
                         busy = busy,
                         callbacks = callbacks,
-                        onShowSources = { sourcesTurnId = row.turn.id },
+                        onShowSources = { sourcesTurnId = it },
                         onAskRelated = { question -> callbacks.onAsk(question, mode, focus) },
                     )
                 }
@@ -449,7 +453,7 @@ private fun LazyItemScope.PageRowContent(
     row: PageRow,
     busy: Boolean,
     callbacks: ThreadCallbacks,
-    onShowSources: () -> Unit,
+    onShowSources: (turnId: String) -> Unit,
     onAskRelated: (String) -> Unit,
 ) {
     val turn = row.turn
@@ -459,10 +463,15 @@ private fun LazyItemScope.PageRowContent(
         RowKind.DIVIDER -> TurnDivider(modifier)
         RowKind.QUESTION -> QuestionTitle(turn.query, modifier)
         RowKind.PROGRESS -> ProgressLine(turn.statusMessage, modifier)
-        RowKind.SOURCES -> SourcesSection(turn.sources, onOpenSource = openSource, onShowAll = onShowSources, modifier = modifier)
+        RowKind.SOURCES -> SourcesSection(
+            turn.sources,
+            onOpenSource = openSource,
+            onShowAll = { onShowSources(turn.id) },
+            modifier = modifier,
+        )
         RowKind.SKELETON -> AnswerSkeleton(modifier)
         RowKind.ANSWER -> AnswerSection(turn.answer, turn.sources, callbacks.onOpenLink, modifier)
-        RowKind.IMAGES -> ImageStrip(turn.sources.filter { !it.image.isNullOrBlank() }, openSource, modifier)
+        RowKind.IMAGES -> ImageStrip(remember(turn.sources) { turn.sources.filter { !it.image.isNullOrBlank() } }, openSource, modifier)
         RowKind.ERROR -> ErrorNotice(
             message = turn.error ?: "Something went wrong while answering.",
             modifier = modifier.padding(horizontal = PageMargin).padding(top = 16.dp),
