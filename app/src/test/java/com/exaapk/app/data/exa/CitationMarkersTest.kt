@@ -71,6 +71,12 @@ class CitationMarkersTest {
     }
 
     @Test
+    fun `markers in nested items of a loose list are rewritten`() {
+        assertEquals("1. Rust ${cite(1)}\n\n    - fast ${cite(2)}\n", rewrite("1. Rust [1]\n\n    - fast [2]\n"))
+        assertEquals("- item\n\nPlain\n\n    code[2]\n", rewrite("- item\n\nPlain\n\n    code[2]\n"))
+    }
+
+    @Test
     fun `existing links are left alone`() {
         assertEquals("[1](https://a.example)", rewrite("[1](https://a.example)"))
         assertEquals("[see [1]](https://a.example) then ${cite(2)}", rewrite("[see [1]](https://a.example) then [2]"))
