@@ -29,8 +29,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.encodeToStream
 
 /**
  * All threads live in memory as a [StateFlow] and are mirrored to one JSON file in app-private
@@ -189,6 +191,7 @@ class ThreadRepositoryImpl internal constructor(
         Log.w(TAG, "Malformed thread store (${cause.javaClass.name}); ${if (moved) "kept as ${aside.name}" else "deleted"}")
     }
 
+    @OptIn(ExperimentalSerializationApi::class) // encodeToStream: the library is never held in memory as one JSON string.
     private suspend fun write(): Boolean = withContext(io) {
         fileLock.withLock {
             // No snapshot may replace a library whose content has never been read successfully.
@@ -197,7 +200,7 @@ class ThreadRepositoryImpl internal constructor(
                 file.parentFile?.mkdirs()
                 val tmp = tempFile()
                 FileOutputStream(tmp).use { out ->
-                    out.write(json.encodeToString(Store.serializer(), Store(threads = state.value)).toByteArray())
+                    json.encodeToStream(Store.serializer(), Store(threads = state.value), out)
                     out.fd.sync()
                 }
                 Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
