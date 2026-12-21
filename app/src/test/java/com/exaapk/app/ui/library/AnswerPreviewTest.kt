@@ -54,4 +54,17 @@ class AnswerPreviewTest {
         assertTrue(preview.length <= 41)
         assertTrue(preview.endsWith("…"))
     }
+
+    @Test
+    fun onlyTheStartOfALongAnswerDecidesItsPreview() {
+        val opening = "## Heading\n\nA **bold** claim [1] with `code`.\n".repeat(20)
+        val answer = opening + "More text [2].\n".repeat(1_000)
+        assertEquals(answerPreview(opening), answerPreview(answer))
+    }
+
+    @Test
+    fun aLongAnswerOpeningWithCodeStillShowsItsText() {
+        val answer = "Intro\n\n```\n" + "code line\n".repeat(1_000) + "```\n\nOutro"
+        assertEquals("Intro Outro", answerPreview(answer))
+    }
 }
