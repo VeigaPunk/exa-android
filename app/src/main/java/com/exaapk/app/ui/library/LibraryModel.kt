@@ -114,12 +114,23 @@ private val StrongOrStrike = Regex("(\\*\\*|__|~~)(.+?)\\1")
 private val Emphasis = Regex("(?<![\\w*])[*_](?=\\S)(.+?)(?<=\\S)[*_](?![\\w*])")
 private val Whitespace = Regex("\\s+")
 
+/** How much of a long answer is enough for a preview, unless Markdown removal leaves too little of it. */
+private const val PREVIEW_SOURCE_CHARS = 4_000
+
 /**
  * Plain one-line preview of a Markdown answer: code blocks, images, citation markers
  * (`[1]`, `[1, 2]`, `[^3]`, `[1](url)`, `【1】`), headings, quotes, list markers, tables and
  * emphasis are removed; link text is kept; whitespace collapses. Capped at [maxLength] chars.
  */
 fun answerPreview(markdown: String, maxLength: Int = 280): String {
+    // Cut at a line end, so no line loses its markup half-way; a fence cut open is removed to its end either way.
+    val cut = if (markdown.length > PREVIEW_SOURCE_CHARS) markdown.lastIndexOf('\n', PREVIEW_SOURCE_CHARS) else -1
+    val text = cut.takeIf { it > 0 }?.let { plainText(markdown.substring(0, it)) }?.takeIf { it.length > maxLength }
+        ?: plainText(markdown)
+    return if (text.length <= maxLength) text else text.take(maxLength).trimEnd() + "…"
+}
+
+private fun plainText(markdown: String): String {
     var text = markdown
     text = FencedCode.replace(text, " ")
     text = Image.replace(text, "")
@@ -134,6 +145,5 @@ fun answerPreview(markdown: String, maxLength: Int = 280): String {
     text = text.replace('|', ' ').replace("`", "")
     text = StrongOrStrike.replace(text, "$2")
     text = Emphasis.replace(text, "$1")
-    text = Whitespace.replace(text, " ").trim()
-    return if (text.length <= maxLength) text else text.take(maxLength).trimEnd() + "…"
+    return Whitespace.replace(text, " ").trim()
 }
