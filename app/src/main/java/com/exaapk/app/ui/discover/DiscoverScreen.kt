@@ -392,14 +392,15 @@ private fun StoryImage(item: DiscoverItem, modifier: Modifier, fallbackIconSize:
 @Composable
 private fun StoryMeta(item: DiscoverItem, time: String?, opening: Boolean, onOpenArticle: () -> Unit) {
     val colors = ExaTheme.colors
+    val domain = remember(item.url) { item.domain }
     val style = MaterialTheme.typography.labelMedium
     Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Favicon(item.favicon, item.domain, size = 16.dp)
+        Favicon(item.favicon, domain, size = 16.dp)
         Spacer(Modifier.width(8.dp))
         // Domain and time share the free width so the open-article button always sits at the end.
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                item.domain,
+                domain,
                 style = style,
                 color = colors.textMuted,
                 maxLines = 1,
@@ -417,7 +418,7 @@ private fun StoryMeta(item: DiscoverItem, time: String?, opening: Boolean, onOpe
                 IconButton(onClick = onOpenArticle) {
                     Icon(
                         Icons.AutoMirrored.Outlined.OpenInNew,
-                        contentDescription = "Open article on ${item.domain}",
+                        contentDescription = "Open article on $domain",
                         tint = colors.textSubtle,
                         modifier = Modifier.size(18.dp),
                     )

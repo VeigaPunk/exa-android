@@ -330,8 +330,9 @@ private fun CardFrame(onClick: () -> Unit, description: String, content: @Compos
 @Composable
 private fun SourceCard(source: Source, number: Int, onClick: () -> Unit) {
     val colors = ExaTheme.colors
-    val title = source.title.ifBlank { source.domain }
-    CardFrame(onClick, description = "Source $number: $title, ${source.domain}") {
+    val domain = remember(source.url) { source.domain }
+    val title = source.title.ifBlank { domain }
+    CardFrame(onClick, description = "Source $number: $title, $domain") {
         // No weights: the frame only has a minimum height, so a weighted title would collapse to nothing.
         Column(Modifier.heightIn(min = cardContentHeight()), verticalArrangement = Arrangement.SpaceBetween) {
             Text(
@@ -343,10 +344,10 @@ private fun SourceCard(source: Source, number: Int, onClick: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Favicon(source.favicon, source.domain, size = 16.dp)
+                Favicon(source.favicon, domain, size = 16.dp)
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    source.domain,
+                    domain,
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.textMuted,
                     maxLines = 1,
