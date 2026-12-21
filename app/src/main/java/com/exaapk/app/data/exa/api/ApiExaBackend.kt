@@ -16,7 +16,7 @@ import com.exaapk.app.data.exa.LONG_CALL_READ_TIMEOUT
 import com.exaapk.app.data.exa.MAX_RESPONSE_BYTES
 import com.exaapk.app.data.exa.ResponseTooLargeException
 import com.exaapk.app.data.exa.isWebUrl
-import com.exaapk.app.data.exa.publishedInstant
+import com.exaapk.app.data.exa.newestFirst
 import com.exaapk.app.data.exa.readCappedLine
 import com.exaapk.app.data.exa.readTextCapped
 import java.io.IOException
@@ -110,10 +110,9 @@ class ApiExaBackend(
                     })
                 })
             }.toString()
-            val items = withApiKeyRequest(keyedHttp, SEARCH_PATH, body, ACCEPT_JSON) { response ->
+            withApiKeyRequest(keyedHttp, SEARCH_PATH, body, ACCEPT_JSON) { response ->
                 parseSearchResults(response.body.readTextCapped())
-            }
-            items.sortedWith(compareByDescending { publishedInstant(it.publishedDate) ?: Instant.MIN })
+            }.newestFirst()
         } catch (error: Exception) {
             throw mapFailure(error)
         }

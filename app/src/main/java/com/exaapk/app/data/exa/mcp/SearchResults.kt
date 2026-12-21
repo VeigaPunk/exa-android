@@ -2,9 +2,8 @@ package com.exaapk.app.data.exa.mcp
 
 import com.exaapk.app.core.DiscoverItem
 import com.exaapk.app.core.Source
-import com.exaapk.app.data.exa.publishedInstant
 import com.exaapk.app.data.exa.isWebUrl
-import java.time.Instant
+import com.exaapk.app.data.exa.newestFirst
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -90,9 +89,10 @@ internal object SearchResults {
             .map { it.copy(title = headline(it.title)) }
             .distinctBy { normalizeUrl(it.url) }
             .distinctBy { it.title.lowercase() }
-            .sortedWith(compareByDescending { publishedInstant(it.publishedDate) ?: Instant.MIN })
-            .take(limit)
             .toList()
+            .newestFirst()
+            .take(limit)
+
     /** A one-paragraph preview of search highlights or page text, without Markdown furniture. */
     fun snippet(raw: String, max: Int = 240): String? {
         val text = raw.lineSequence()
