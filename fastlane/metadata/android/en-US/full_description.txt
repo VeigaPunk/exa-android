@@ -5,7 +5,8 @@ An independent, unofficial Android client for the <a href="https://exa.ai">Exa</
 <li>Streamed answers with inline citations, a sources sheet and related follow-up questions</li>
 <li>Answer modes from a quick search to a deeper research run</li>
 <li>Discover: a news feed by topic</li>
-<li>Library: your past threads, stored only on the device</li>
+<li>Library: your past threads, searchable and stored only on the device</li>
+<li>Ask about text or links from other apps, from the share sheet or the text-selection menu</li>
 <li>Export a thread as text, Markdown or PDF</li>
 <li>Light and dark themes</li>
 </ul>

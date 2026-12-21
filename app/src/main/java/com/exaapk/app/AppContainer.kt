@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 
@@ -26,6 +27,9 @@ class AppContainer(context: Context) {
             Log.e("Exa", "Background task failed: ${e.javaClass.name}\n${e.stackTrace.take(12).joinToString("\n") { "  at $it" }}")
         },
     )
+
+    /** Text another app sent to be asked about, until Home puts it in the ask field. */
+    val sharedQuestion = MutableStateFlow<String?>(null)
 
     /** Shared client. Callers that stream (SSE) derive a client with a longer read timeout via `newBuilder()`. */
     val http: OkHttpClient = OkHttpClient.Builder()
