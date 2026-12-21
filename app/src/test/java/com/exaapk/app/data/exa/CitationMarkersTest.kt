@@ -77,6 +77,25 @@ class CitationMarkersTest {
     }
 
     @Test
+    fun `paragraphs inside a list item are rewritten and its indented code is left alone`() {
+        assertEquals("1. Item ${cite(1)}\n\n    More ${cite(2)}\n", rewrite("1. Item [1]\n\n    More [2]\n"))
+        assertEquals("- Item\n\n      code[2]\n", rewrite("- Item\n\n      code[2]\n"))
+        assertEquals("-\tItem\n\n\tMore ${cite(2)}\n\n\t\tcode[2]\n", rewrite("-\tItem\n\n\tMore [2]\n\n\t\tcode[2]\n"))
+        assertEquals("- A\n    - B\n\n      More ${cite(3)}\n", rewrite("- A\n    - B\n\n      More [3]\n"))
+        assertEquals("- Item\n\nOutside\n\n    code[2]\n", rewrite("- Item\n\nOutside\n\n    code[2]\n"))
+    }
+
+    @Test
+    fun `fenced code inside a list item is left alone`() {
+        val fence = "1. Run ${'$'}M\n\n    ```py\n    a[1]\n\n        b[2]\n    ```\n\n    Then ${'$'}N\n"
+        assertEquals(fence.replace("${'$'}M", cite(1)).replace("${'$'}N", cite(2)), rewrite(fence.replace("${'$'}M", "[1]").replace("${'$'}N", "[2]")))
+        // Still streaming: the fence is open, so everything in it is code.
+        assertEquals("- Run\n\n  ~~~\n  a[1]\n\n      b[2]", rewrite("- Run\n\n  ~~~\n  a[1]\n\n      b[2]"))
+        // The next item ends a fence that was never closed.
+        assertEquals("- Run\n\n  ~~~\n  a[1]\n- Next ${cite(2)}", rewrite("- Run\n\n  ~~~\n  a[1]\n- Next [2]"))
+    }
+
+    @Test
     fun `existing links are left alone`() {
         assertEquals("[1](https://a.example)", rewrite("[1](https://a.example)"))
         assertEquals("[see [1]](https://a.example) then ${cite(2)}", rewrite("[see [1]](https://a.example) then [2]"))
