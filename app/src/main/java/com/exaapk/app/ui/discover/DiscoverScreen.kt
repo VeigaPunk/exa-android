@@ -1,8 +1,5 @@
 package com.exaapk.app.ui.discover
 
-import android.content.Context
-import androidx.browser.customtabs.CustomTabColorSchemeParams
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -57,10 +54,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -68,7 +65,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -84,8 +80,9 @@ import com.exaapk.app.ui.components.Favicon
 import com.exaapk.app.ui.components.Skeleton
 import com.exaapk.app.ui.home.publishedLabel
 import com.exaapk.app.ui.home.AccountButton
-import com.exaapk.app.ui.theme.ExaColors
 import com.exaapk.app.ui.theme.ExaTheme
+import com.exaapk.app.ui.thread.isWebLink
+import com.exaapk.app.ui.thread.openLink
 import kotlinx.coroutines.delay
 
 @Composable
@@ -115,8 +112,8 @@ fun DiscoverScreen(container: AppContainer, onOpenThread: (String) -> Unit, onOp
         onOpenStory = viewModel::openStory,
         onOpenArticle = { url ->
             when {
-                !isWebUrl(url) -> viewModel.showActionError("This story's link can't be opened.")
-                !openArticle(context, url, colors) -> viewModel.showActionError("No app on this device can open web links.")
+                !isWebLink(url) -> viewModel.showActionError("This story's link can't be opened.")
+                !openLink(context, url, colors) -> viewModel.showActionError("No app on this device can open web links.")
             }
         },
         onDismissError = viewModel::dismissActionError,
@@ -124,33 +121,6 @@ fun DiscoverScreen(container: AppContainer, onOpenThread: (String) -> Unit, onOp
         auth = auth,
         onAccount = onOpenSettings,
     )
-}
-
-/**
- * Story links come from search results; only web pages are opened, never other apps' deep links
- * or local files.
- */
-private fun isWebUrl(url: String): Boolean {
-    val uri = url.toUri()
-    val scheme = uri.scheme?.lowercase()
-    return (scheme == "https" || scheme == "http") && !uri.host.isNullOrEmpty()
-}
-
-/** Opens [url] in a Custom Tab tinted like the app. Returns false when nothing can show it. */
-private fun openArticle(context: Context, url: String, colors: ExaColors): Boolean {
-    val toolbar = CustomTabColorSchemeParams.Builder().setToolbarColor(colors.background.toArgb()).build()
-    val intent = CustomTabsIntent.Builder()
-        .setShowTitle(true)
-        .setColorScheme(if (colors.isDark) CustomTabsIntent.COLOR_SCHEME_DARK else CustomTabsIntent.COLOR_SCHEME_LIGHT)
-        .setDefaultColorSchemeParams(toolbar)
-        .build()
-    return try {
-        intent.launchUrl(context, url.toUri())
-        true
-    } catch (_: RuntimeException) {
-        // Not only ActivityNotFoundException: a browser that refuses the intent must not crash the tap.
-        false
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -197,7 +167,7 @@ private fun DiscoverContent(
                 "Discover",
                 style = MaterialTheme.typography.headlineMedium,
                 color = colors.textPrimary,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).semantics { heading() },
             )
             AccountButton(auth, onClick = onAccount)
         }
