@@ -8,8 +8,10 @@ import com.exaapk.app.core.TurnStatus
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -30,6 +32,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.encodeToStream
@@ -43,6 +46,11 @@ import kotlinx.serialization.json.encodeToStream
  * writes per second at most and the last change is always written. A failed save is retried with a
  * delay that doubles up to [WRITE_RETRY_MAX_DELAY_MS]. Each save goes to a temp file that is fsynced
  * and renamed over the real one, so a crash never leaves a half-written file.
+ *
+ * While answers stream, a save writes only the threads being answered, to a side file ([LIVE_FILE_NAME]);
+ * the library itself is saved once they end. The side file names the library revision it belongs to
+ * and is laid over exactly that one on load, so an outdated copy can never bring back a deleted
+ * thread or an older answer.
  */
 class ThreadRepositoryImpl internal constructor(
     private val file: File,
@@ -68,6 +76,14 @@ class ThreadRepositoryImpl internal constructor(
     override val loaded: StateFlow<Boolean> = read.asStateFlow()
     private val dirty = Channel<Unit>(Channel.CONFLATED)
     private val fileLock = Mutex()
+    private val liveFile = File(file.parentFile, LIVE_FILE_NAME)
+
+    /** What [file] holds, by thread id. Threads are immutable: another object means unsaved changes. Guarded by [fileLock]. */
+    private var saved = emptyMap<String, SearchThread>()
+    private var savedRevision = 0L
+
+    /** Ids in [liveFile] that belong to [savedRevision]; null when there is no such file. Guarded by [fileLock]. */
+    private var liveIds: Set<String>? = null
     @Volatile private var needsReload = true
 
     /**
@@ -154,20 +170,23 @@ class ThreadRepositoryImpl internal constructor(
     private suspend fun load() {
         var lastFailure: IOException? = null
         for (attempt in 1..READ_ATTEMPTS) {
-            val text = if (!file.exists()) null else try {
-                readStore(file)
+            val text: String?
+            val liveText: String?
+            try {
+                text = if (file.exists()) readStore(file) else null
+                liveText = if (liveFile.exists()) readStore(liveFile) else null
             } catch (e: IOException) {
                 lastFailure = e
                 if (attempt < READ_ATTEMPTS) delay(READ_RETRY_DELAY_MS)
                 continue
             }
-            val stored: List<SearchThread> = if (text == null) emptyList() else try {
-                json.decodeFromString(Store.serializer(), text).threads
-            } catch (e: IllegalArgumentException) {
-                // kotlinx.serialization's SerializationException is an IllegalArgumentException.
-                quarantine(e)
-                emptyList()
-            }
+            val store = text?.let { decode(Store.serializer(), it, file) } ?: Store(threads = emptyList())
+            val live = liveText?.let { decode(LiveStore.serializer(), it, liveFile) }?.takeIf { it.revision == store.revision }
+            if (live == null) liveFile.delete()
+            saved = store.threads.associateBy { it.id }
+            savedRevision = store.revision
+            liveIds = live?.threads?.mapTo(HashSet()) { it.id }
+            val stored = if (live == null) store.threads else (saved + live.threads.associateBy { it.id }).values.toList()
             val repaired = stored.map { it.withoutStreamingTurns() }
             val merged = synchronized(mutationLock) {
                 val memory = state.value
@@ -182,8 +201,16 @@ class ThreadRepositoryImpl internal constructor(
         throw lastFailure!!
     }
 
+    private fun <T> decode(serializer: KSerializer<T>, text: String, from: File): T? = try {
+        json.decodeFromString(serializer, text)
+    } catch (e: IllegalArgumentException) {
+        // kotlinx.serialization's SerializationException is an IllegalArgumentException.
+        quarantine(from, e)
+        null
+    }
+
     /** Keeps malformed content aside for inspection. The caller holds [fileLock]. */
-    private fun quarantine(cause: IllegalArgumentException) {
+    private fun quarantine(file: File, cause: IllegalArgumentException) {
         val aside = File(file.parentFile, "${file.nameWithoutExtension}.corrupt-${System.currentTimeMillis()}.json")
         val moved = runCatching { Files.move(file.toPath(), aside.toPath(), StandardCopyOption.REPLACE_EXISTING) }.isSuccess
         if (!moved) file.delete()
@@ -191,19 +218,12 @@ class ThreadRepositoryImpl internal constructor(
         Log.w(TAG, "Malformed thread store (${cause.javaClass.name}); ${if (moved) "kept as ${aside.name}" else "deleted"}")
     }
 
-    @OptIn(ExperimentalSerializationApi::class) // encodeToStream: the library is never held in memory as one JSON string.
     private suspend fun write(): Boolean = withContext(io) {
         fileLock.withLock {
             // No snapshot may replace a library whose content has never been read successfully.
             if (needsReload) return@withLock true
             try {
-                file.parentFile?.mkdirs()
-                val tmp = tempFile()
-                FileOutputStream(tmp).use { out ->
-                    json.encodeToStream(Store.serializer(), Store(threads = state.value), out)
-                    out.fd.sync()
-                }
-                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                save(state.value)
                 true
             } catch (e: IOException) {
                 // Memory stays authoritative; retry instead of waiting for another change.
@@ -214,13 +234,63 @@ class ThreadRepositoryImpl internal constructor(
         }
     }
 
-    private fun tempFile() = File(file.parentFile, "${file.name}.tmp")
+    /** Called under [fileLock]. */
+    private fun save(threads: List<SearchThread>) {
+        val current = threads.associateBy { it.id }
+        val changed = threads.filter { saved[it.id] !== it }
+        val streamingOnly = changed.isNotEmpty() &&
+            changed.all { thread -> thread.turns.any { it.status == TurnStatus.STREAMING } } &&
+            // Nothing deleted, and nothing only the side file knows about left out of it.
+            current.keys.containsAll(saved.keys) &&
+            liveIds.orEmpty().all { id -> changed.any { it.id == id } }
+        if (streamingOnly) {
+            replace(liveFile, LiveStore.serializer(), LiveStore(savedRevision, changed))
+            liveIds = changed.mapTo(HashSet()) { it.id }
+            return
+        }
+        val revision = savedRevision + 1
+        replace(file, Store.serializer(), Store(revision = revision, threads = threads))
+        saved = current
+        savedRevision = revision
+        liveIds = null
+        if (liveFile.exists()) {
+            // The new library has to be on disk before the copy that completes the old one goes.
+            syncDirectory()
+            liveFile.delete()
+        }
+    }
 
+    /** Replaces [target] in one step, so a crash leaves either the old content or the new. */
+    @OptIn(ExperimentalSerializationApi::class) // encodeToStream: the library is never held in memory as one JSON string.
+    private fun <T> replace(target: File, serializer: KSerializer<T>, value: T) {
+        target.parentFile?.mkdirs()
+        val tmp = File(target.parentFile, "${target.name}.tmp")
+        FileOutputStream(tmp).use { out ->
+            json.encodeToStream(serializer, value, out)
+            out.fd.sync()
+        }
+        Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+    }
+
+    private fun syncDirectory() {
+        try {
+            FileChannel.open(file.absoluteFile.parentFile!!.toPath(), StandardOpenOption.READ).use { it.force(true) }
+        } catch (e: IOException) {
+            Log.w(TAG, "Could not sync the thread directory", e)
+        }
+    }
+
+    /** [revision] counts the saves of the library; stores from before it existed read as 0. */
     @Serializable
-    private data class Store(val version: Int = 1, val threads: List<SearchThread>)
+    private data class Store(val version: Int = 1, val revision: Long = 0, val threads: List<SearchThread>)
+
+    /** Threads being answered, as they are now; they replace or add to those of library [revision]. */
+    @Serializable
+    private data class LiveStore(val revision: Long, val threads: List<SearchThread>)
 
     internal companion object {
         const val FILE_NAME = "threads.json"
+        const val LIVE_FILE_NAME = "threads.live.json"
         private const val TAG = "ThreadRepository"
         private const val WRITE_INTERVAL_MS = 400L
         private const val WRITE_RETRY_MAX_DELAY_MS = 30_000L
