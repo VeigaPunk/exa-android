@@ -314,7 +314,7 @@ internal fun ThreadPage(
                 showTitle = showTitle,
                 showDivider = listState.canScrollBackward,
                 onBack = callbacks.onBack,
-                onShareThread = callbacks.onShareThread,
+                onShareThread = callbacks.onShareThread.takeIf { thread.turns.any { it.answer.isNotBlank() } },
                 onDelete = { confirmDelete = true },
                 onExport = if (busy || exporting) null else ({ showExport = true }),
             )
@@ -508,7 +508,8 @@ private fun ThreadTopBar(
     showDivider: Boolean,
     onExport: (() -> Unit)?,
     onBack: () -> Unit,
-    onShareThread: () -> Unit,
+    /** Null while the thread has no answer to share. */
+    onShareThread: (() -> Unit)?,
     onDelete: () -> Unit,
 ) {
     val colors = ExaTheme.colors
@@ -539,11 +540,12 @@ private fun ThreadTopBar(
                     shape = MaterialTheme.shapes.medium,
                 ) {
                     DropdownMenuItem(
-                        text = { Text("Share thread", color = colors.textPrimary) },
+                        text = { Text("Share thread", color = if (onShareThread == null) colors.textMuted else colors.textPrimary) },
+                        enabled = onShareThread != null,
                         leadingIcon = { Icon(Icons.Outlined.IosShare, contentDescription = null, tint = colors.textMuted) },
                         onClick = {
                             menuOpen = false
-                            onShareThread()
+                            onShareThread?.invoke()
                         },
                     )
                     DropdownMenuItem(
