@@ -35,6 +35,7 @@ import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
 import com.mikepenz.markdown.model.MarkdownAnnotator
+import com.mikepenz.markdown.model.NoOpImageTransformerImpl
 import com.mikepenz.markdown.model.markdownAnnotator
 import com.mikepenz.markdown.model.markdownDimens
 import com.mikepenz.markdown.model.markdownExtendedSpans
@@ -46,6 +47,13 @@ import org.intellij.markdown.ast.getTextInNode
 
 /** Narrow no-break space: glues a citation pill to the word before it and pads the number inside. */
 private const val NNBSP = '\u202F'
+
+/**
+ * One instance for every render. The renderer provides it through a static composition local, so its
+ * default (a new object per call) would recompose the whole answer on every streamed delta, on top
+ * of the recomposition for the newly parsed text.
+ */
+private val NoImages = NoOpImageTransformerImpl()
 
 /**
  * The answer as Markdown, themed for reading. Citation markers become small accent pills that
@@ -160,6 +168,7 @@ internal fun AnswerMarkdown(
                 tableCellPadding = 12.dp,
                 tableCornerSize = 12.dp,
             ),
+            imageTransformer = NoImages,
             components = markdownComponents(table = { AnswerTable(it) }),
             annotator = annotator,
             extendedSpans = extendedSpans,
