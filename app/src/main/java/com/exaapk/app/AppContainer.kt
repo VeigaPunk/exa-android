@@ -41,7 +41,6 @@ class AppContainer(context: Context) {
         encodeDefaults = true
     }
 
-    val settings: SettingsRepository = com.exaapk.app.data.settings.SettingsRepositoryImpl(context, appScope)
     val auth: AuthRepository = com.exaapk.app.data.auth.AuthRepositoryImpl(context, http, json, appScope)
     val backend: ExaBackend = com.exaapk.app.data.exa.RoutingBackend(
         auth,
@@ -50,4 +49,7 @@ class AppContainer(context: Context) {
     )
     val threads: ThreadRepository = com.exaapk.app.data.threads.ThreadRepositoryImpl(context, json, appScope)
     val engine: ThreadEngine = com.exaapk.app.data.threads.ThreadEngineImpl(threads, backend, appScope)
+
+    /** Last: it blocks on its first read, and the session and threads are restored in the background meanwhile. */
+    val settings: SettingsRepository = com.exaapk.app.data.settings.SettingsRepositoryImpl(context, appScope)
 }
