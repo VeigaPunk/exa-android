@@ -63,9 +63,10 @@ internal object CitationMarkers {
             }
             if (!blank) {
                 inIndentedCode = false
-                if (!indented) inList = ListMarker.matches(line)
+                if (!indented) inList = ListMarker.containsMatchIn(line)
             }
-            if (!blank && DefinitionLine.containsMatchIn(line)) {
+            // No label anywhere means no definition line either.
+            if (!blank && definitions.isNotEmpty() && DefinitionLine.containsMatchIn(line)) {
                 flushProse()
                 out.append(line)
             } else {
@@ -94,9 +95,21 @@ internal object CitationMarkers {
                     '`' -> codeSpan()
                     '<' -> autolink()
                     '[' -> bracket()
-                    else -> copy(i + 1)
+                    else -> copy(nextSpecial(i + 1))
                 }
             }
+        }
+
+        /** Index of the next character [run] treats specially, so the plain text between is copied in one piece. */
+        private fun nextSpecial(from: Int): Int {
+            var j = from
+            while (j < s.length) {
+                when (s[j]) {
+                    '\\', '`', '<', '[' -> return j
+                }
+                j++
+            }
+            return j
         }
 
         private fun copy(end: Int) {
@@ -230,10 +243,12 @@ internal object CitationMarkers {
     private val DefinitionLabel = Regex("""^ {0,3}\[([^\]]+)]:""", RegexOption.MULTILINE)
     private val ListMarker = Regex("""^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:\s|$)""")
 
-    private fun referenceLabels(markdown: String): Set<String> =
-        DefinitionLabel.findAll(markdown).mapTo(HashSet()) { normalize(it.groupValues[1]) }
+    private val Whitespace = Regex("""\s+""")
 
-    private fun normalize(label: String) = label.trim().replace(Regex("""\s+"""), " ").lowercase()
+    private fun referenceLabels(markdown: String): Set<String> =
+        if ("]:" !in markdown) emptySet() else DefinitionLabel.findAll(markdown).mapTo(HashSet()) { normalize(it.groupValues[1]) }
+
+    private fun normalize(label: String) = label.trim().replace(Whitespace, " ").lowercase()
 
     private fun String.leadingIndent(): Int {
         var width = 0
