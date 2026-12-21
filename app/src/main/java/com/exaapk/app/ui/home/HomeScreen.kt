@@ -57,6 +57,7 @@ import com.exaapk.app.ui.components.AskBar
 import com.exaapk.app.ui.components.ErrorNotice
 import com.exaapk.app.ui.components.ExaWordmark
 import com.exaapk.app.ui.theme.ExaTheme
+import kotlinx.coroutines.flow.filterNotNull
 
 @Composable
 fun HomeScreen(container: AppContainer, onOpenThread: (String) -> Unit, onOpenSettings: () -> Unit) {
@@ -69,6 +70,12 @@ fun HomeScreen(container: AppContainer, onOpenThread: (String) -> Unit, onOpenSe
 
     val openThread by rememberUpdatedState(onOpenThread)
     LaunchedEffect(viewModel) { viewModel.openThread.collect { openThread(it) } }
+    LaunchedEffect(viewModel) {
+        container.sharedQuestion.filterNotNull().collect { question ->
+            viewModel.addShared(question)
+            container.sharedQuestion.compareAndSet(question, null)
+        }
+    }
 
     HomeContent(
         state = state,

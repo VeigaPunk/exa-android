@@ -49,6 +49,11 @@ redirect `com.exaapk.app:/oauth2redirect` is received by
 `data/auth/OAuthRedirectActivity`. `RoutingBackend` sends each request to the API
 or MCP backend according to the stored credential.
 
+## Asking from other apps
+
+Share text or a link to **Ask Exa**, or select text and pick **Ask Exa** from the selection
+menu. The text lands in Home's ask field, below any draft, and is only sent when you send it.
+
 ## Build and install
 
 ```sh

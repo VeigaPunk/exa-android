@@ -41,6 +41,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -80,6 +81,7 @@ import com.exaapk.app.ui.library.LibraryScreen
 import com.exaapk.app.ui.settings.SettingsScreen
 import com.exaapk.app.ui.theme.ExaTheme
 import com.exaapk.app.ui.thread.ThreadScreen
+import kotlinx.coroutines.flow.filterNotNull
 
 /** The process-wide [AppContainer]; provided by MainActivity. Screens receive it explicitly as `container`. */
 val LocalAppContainer = staticCompositionLocalOf<AppContainer> { error("LocalAppContainer is not provided") }
@@ -143,6 +145,11 @@ private fun SignedInNavHost(container: AppContainer) {
     val openThread: (String) -> Unit = { id -> nav.navigate(Routes.thread(id)) { launchSingleTop = true } }
     val openSettings: () -> Unit = { nav.navigate(Routes.SETTINGS) { launchSingleTop = true } }
 
+    // Text shared from another app goes to Home, whatever is open; TabShell switches the tab.
+    LaunchedEffect(nav) {
+        container.sharedQuestion.filterNotNull().collect { nav.popBackStack(Routes.TABS, inclusive = false) }
+    }
+
     // The stack's ViewModels live in their own store, kept across rotation. Leaving composition
     // (sign-out) does not pop the entries, so the store is cleared here or every sign-in would
     // leave another set of screens' ViewModels running.
@@ -202,6 +209,9 @@ private fun TabShell(
     onOpenSettings: () -> Unit,
 ) {
     val tabs = rememberNavController()
+    LaunchedEffect(tabs) {
+        container.sharedQuestion.filterNotNull().collect { if (tabs.currentDestination?.route != Routes.HOME) tabs.openTab(Routes.HOME) }
+    }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
@@ -219,6 +229,12 @@ private fun TabShell(
             composable(Routes.LIBRARY) { LibraryScreen(container, onOpenThread = onOpenThread, onOpenSettings = onOpenSettings) }
         }
     }
+}
+
+private fun NavHostController.openTab(route: String) = navigate(route) {
+    popUpTo(graph.findStartDestination().id) { saveState = true }
+    launchSingleTop = true
+    restoreState = true
 }
 
 private val BottomBarHeight: Dp = 60.dp
@@ -243,11 +259,7 @@ private fun BottomBar(tabs: NavHostController) {
                     selected = selected,
                     onClick = {
                         if (selected) return@BottomBarItem
-                        tabs.navigate(tab.route) {
-                            popUpTo(tabs.graph.findStartDestination().id) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
+                        tabs.openTab(tab.route)
                     },
                 )
             }
