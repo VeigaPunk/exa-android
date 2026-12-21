@@ -34,27 +34,30 @@ internal object CitationMarkers {
         var fence: Fence? = null
         var previousBlank = true
         var inIndentedCode = false
-        var inList = false
+        /** Column where the current list item's text starts, 0 outside a list; code in it is indented 4 more. */
+        var itemIndent = 0
         for (line in markdown.splitLinesKeepingEnds()) {
+            val blank = line.isBlank()
+            val indent = if (blank) 0 else line.leadingIndent()
             val open = fence
-            if (open != null) {
+            if (open != null && (blank || indent >= open.itemIndent)) {
                 out.append(line)
                 if (open.closes(line)) fence = null
                 previousBlank = false
                 continue
             }
-            val opening = Fence.openedBy(line)
+            fence = null
+            val opening = Fence.openedBy(line, itemIndent)
             if (opening != null) {
                 flushProse()
                 out.append(line)
                 fence = opening
+                itemIndent = minOf(itemIndent, indent)
                 previousBlank = false
                 inIndentedCode = false
                 continue
             }
-            val blank = line.isBlank()
-            val indented = !blank && line.leadingIndent() >= 4
-            if (indented && !inList && (previousBlank || inIndentedCode)) {
+            if (!blank && indent >= itemIndent + 4 && (previousBlank || inIndentedCode)) {
                 flushProse()
                 out.append(line)
                 inIndentedCode = true
@@ -63,7 +66,7 @@ internal object CitationMarkers {
             }
             if (!blank) {
                 inIndentedCode = false
-                if (!indented) inList = ListMarker.containsMatchIn(line)
+                itemIndent = ListMarker.matchAt(line, 0)?.value?.trimEnd('\n', '\r')?.columns() ?: minOf(itemIndent, indent)
             }
             // No label anywhere means no definition line either.
             if (!blank && definitions.isNotEmpty() && DefinitionLine.containsMatchIn(line)) {
@@ -214,25 +217,27 @@ internal object CitationMarkers {
         }
     }
 
-    private class Fence(private val char: Char, private val length: Int) {
+    /** An open code fence indented by [indent]. A line starting left of [itemIndent] leaves its list item, and so ends it. */
+    private class Fence(private val char: Char, private val length: Int, private val indent: Int, val itemIndent: Int) {
         fun closes(line: String): Boolean {
             val trimmed = line.trimEnd('\n', '\r')
-            if (trimmed.leadingIndent() > 3) return false
-            val body = trimmed.trimStart(' ')
+            if (trimmed.leadingIndent() > indent + 3) return false
+            val body = trimmed.trimStart(' ', '\t')
             val run = body.takeWhile { it == char }.length
             return run >= length && body.substring(run).isBlank()
         }
 
         companion object {
-            fun openedBy(line: String): Fence? {
-                if (line.leadingIndent() > 3) return null
-                val body = line.trimStart(' ')
+            fun openedBy(line: String, itemIndent: Int): Fence? {
+                val indent = line.leadingIndent()
+                if (indent > itemIndent + 3) return null
+                val body = line.trimStart(' ', '\t')
                 val char = body.firstOrNull()?.takeIf { it == '`' || it == '~' } ?: return null
                 val run = body.takeWhile { it == char }.length
                 if (run < 3) return null
                 // A backtick fence's info string may not contain backticks.
                 if (char == '`' && '`' in body.substring(run)) return null
-                return Fence(char, run)
+                return Fence(char, run, indent, if (indent >= itemIndent) itemIndent else 0)
             }
         }
     }
@@ -241,7 +246,7 @@ internal object CitationMarkers {
     private val Autolink = Regex("""<[A-Za-z][A-Za-z0-9+.\-]{1,31}:[^\s<>]*>""")
     private val DefinitionLine = Regex("""^ {0,3}\[[^\]]+]:""")
     private val DefinitionLabel = Regex("""^ {0,3}\[([^\]]+)]:""", RegexOption.MULTILINE)
-    private val ListMarker = Regex("""^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:\s|$)""")
+    private val ListMarker = Regex("""[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]{1,4}|\s|$)""")
 
     private val Whitespace = Regex("""\s+""")
 
@@ -250,15 +255,12 @@ internal object CitationMarkers {
 
     private fun normalize(label: String) = label.trim().replace(Whitespace, " ").lowercase()
 
-    private fun String.leadingIndent(): Int {
+    private fun String.leadingIndent(): Int = columns(end = indexOfFirst { it != ' ' && it != '\t' }.let { if (it < 0) length else it })
+
+    /** Columns the text before [end] takes, with tab stops every 4. */
+    private fun String.columns(end: Int = length): Int {
         var width = 0
-        for (c in this) {
-            when (c) {
-                ' ' -> width++
-                '\t' -> width += 4 - width % 4
-                else -> return width
-            }
-        }
+        for (i in 0 until end) width += if (this[i] == '\t') 4 - width % 4 else 1
         return width
     }
 
