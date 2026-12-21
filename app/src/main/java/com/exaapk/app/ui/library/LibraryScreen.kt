@@ -183,7 +183,7 @@ private fun LibraryContent(
                 state.noMatches -> EmptyNotice(
                     icon = { Icon(Icons.Outlined.SearchOff, contentDescription = null, tint = it, modifier = Modifier.size(26.dp)) },
                     title = "No matches for “${query.trim()}”",
-                    body = "Try another word from a thread's title or question.",
+                    body = "Try another word from a thread's title, questions or answers.",
                 )
                 else -> ThreadList(state.sections, onOpen, onDelete)
             }
