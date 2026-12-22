@@ -1,9 +1,9 @@
 # Exa for Android (unofficial)
 
 > [!IMPORTANT]
-> ## [Download the APK: exa-android.apk](https://github.com/VeigaPunk/exa-android/releases/latest/download/exa-android.apk)
+> ## [Download the APK: exa-android.apk](https://github.com/VeigaPunk/exa-android/raw/downloads/exa-android.apk)
 >
-> Always the latest release. Needs Android 8.0 or newer. Open the downloaded file and
+> Always the latest version, with its [checksum](https://github.com/VeigaPunk/exa-android/tree/downloads). Needs Android 8.0 or newer. Open the downloaded file and
 > allow "install unknown apps" for your browser or file manager when Android asks.
 > Release notes: [all releases](https://github.com/VeigaPunk/exa-android/releases).
 
@@ -78,10 +78,11 @@ Toolchain: Gradle 9.6.1 (wrapper), AGP 9.5.2 with built-in Kotlin, Kotlin 2.4.21
 
 ### Releases
 
-Release-signed APKs are on the
-[releases page](https://github.com/VeigaPunk/exa-android/releases). Every release
-carries its APK under the same asset name, `exa-android.apk`, so the download link at
-the top of this file always resolves to the latest one. To cut a release:
+The current release-signed APK is `exa-android.apk` on the
+[`downloads` branch](https://github.com/VeigaPunk/exa-android/tree/downloads), which is
+what the link at the top of this file opens; replace it there with every release. Notes
+are on the [releases page](https://github.com/VeigaPunk/exa-android/releases). To cut a
+release:
 
 1. Bump `versionCode` and `versionName` in `app/build.gradle.kts` (the MCP client
    version and the Settings version row both read them) and add
