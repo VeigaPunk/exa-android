@@ -91,7 +91,8 @@ the top of this file always resolves to the latest one. To cut a release:
    fixture server, so it shows what R8 broke.
 3. Check the signer: `$ANDROID_HOME/build-tools/36.0.0/apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk`
    must show certificate SHA-256
-   `7e2feefcd25c332ade85afea9e38e5e73fd8e99784ea77c2c1472e3634a61bd7`. An APK signed
+   `4b716fd4f0432a33d1710ccfa93ccfd3e518f7cf9f98e183ea19aefa61f4f67e`
+   (0.3.0 and 0.3.1: `7e2feefcd25c332ade85afea9e38e5e73fd8e99784ea77c2c1472e3634a61bd7`). An APK signed
    with any other key cannot update an installed copy.
 4. Commit, tag and push, then copy the APK to `exa-android.apk` and run
    `gh release create v<versionName> exa-android.apk --target main`.
