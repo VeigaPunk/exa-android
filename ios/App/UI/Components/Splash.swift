@@ -6,7 +6,7 @@ struct Splash: View {
     var body: some View {
         ZStack {
             Palette.background.ignoresSafeArea()
-            AppWordmark(markSize: 40, textSize: 40)
+            AppWordmark(textSize: 40)
         }
         .accessibilityIdentifier("splash")
     }
