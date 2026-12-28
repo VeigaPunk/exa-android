@@ -210,7 +210,7 @@ final class ExaUITests: XCTestCase {
         enterKey()
         waitFor("home-view")
         ask("fixture:402 What is new")
-        waitFor("answer-retry", 60)
+        XCTAssertTrue(app.buttons["Retry"].firstMatch.waitForExistence(timeout: 60), "a refused answer offers another try")
         snap("31-no-credits")
     }
 
