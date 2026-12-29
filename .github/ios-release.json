@@ -1,0 +1,9 @@
+{
+  "tag": "v0.4.0",
+  "title": "Exa 0.4.0",
+  "file": "exa-0.4.0.ipa",
+  "run": 52407347813,
+  "artifact": "exa-ipa",
+  "sha256": "d5f6a5bf6f652d33042d813620d2eb9991f11d6c45735a20df629d4397c504d4",
+  "notes": "## iPhone\n\n`exa-0.4.0.ipa` is the iPhone and iPad version, for iOS 16.0 or later. Install it with SideStore, AltStore or Sideloadly, which sign it with your own Apple ID; with a free Apple ID it has to be refreshed every 7 days. It was tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256: `d5f6a5bf6f652d33042d813620d2eb9991f11d6c45735a20df629d4397c504d4`\n"
+}

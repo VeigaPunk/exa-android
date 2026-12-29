@@ -54,6 +54,27 @@ or MCP backend according to the stored credential.
 Share text or a link to **Ask Exa**, or select text and pick **Ask Exa** from the selection
 menu. The text lands in Home's ask field, below any draft, and is only sent when you send it.
 
+## iPhone and iPad
+
+`ios/` is the same app for iOS 16 and later, in Swift and SwiftUI: both sign-in routes, answers that
+stream in with sources and follow-ups, Discover, Library with search, export, and the settings. It is
+made from the iPhone version of [Search](https://github.com/VeigaPunk/search-ipa), with Exa as the
+only provider, and it answers in the language of the question.
+
+What differs: an app sideloaded with a free Apple ID cannot put itself in the share sheet. To send text
+from another app, make a shortcut with the action **Ask Exa** and turn on **Show in Share Sheet**.
+
+The [iOS workflow](.github/workflows/ios.yml) builds `exa.ipa` on a GitHub Mac, unsigned by any Apple
+account, and uses the app in a simulated iPhone against `tools/fixture-server`. Install the IPA with
+[SideStore](https://sidestore.io), [AltStore](https://altstore.io) or
+[Sideloadly](https://sideloadly.io) and your own Apple ID; a free one has to renew it every 7 days.
+
+```sh
+cd ios
+swift test --package-path ExaCore   # the core, on a Mac or on Linux
+xcodegen generate                   # Exa.xcodeproj, on a Mac with Xcode 26
+```
+
 ## Build and install
 
 ```sh
