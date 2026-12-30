@@ -1,0 +1,21 @@
+{
+  "tag": "v0.4.1",
+  "title": "Exa 0.4.1",
+  "notes": "Installs over 0.4.0 and keeps your threads and your sign-in.\n\n## What is new\n\n- Leaving the Library or turning the phone while **Undo** is showing no longer deletes the thread for good; Undo is offered again.\n- **Retry** is offered on the latest answer only, so later replies never get out of step.\n- Two quick taps on Send or a related question ask once.\n- When your Exa session has expired, the sign-in screen says so. A rejected API key tells you how to put in a new one.\n- A sign-in link that does not belong to your sign-in no longer interrupts it.\n- A browser that refuses to open no longer crashes the app.\n- When saved threads cannot be read, the Library no longer loads forever, and your file is left untouched.\n- Settings say when a change could not be saved.\n- \"Reading 1 source\" is singular, and **Continue with email** dims while another sign-in is running.\n\n## iPhone\n\nThe iPhone version brings the clearer API key message and the singular source line.\n\n`exa-0.4.1.ipa` is the iPhone and iPad version, for iOS 16.0 or later. Install it with SideStore, AltStore or Sideloadly, which sign it with your own Apple ID; with a free Apple ID it has to be refreshed every 7 days. It was tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256:\n- `exa-android.apk`: `4f8feff1d0b93dfbe70e812398399f850d3940ab779f7a9d7d3acdae3ff00f5c`\n- `exa-0.4.1.ipa`: `8707346831e2c72dff20b0edb728e3e3272e56fe721a525f4a6e3029b9f44186`\n",
+  "files": [
+    {
+      "name": "exa-android.apk",
+      "branch": "downloads",
+      "path": "exa-android.apk",
+      "sha256": "4f8feff1d0b93dfbe70e812398399f850d3940ab779f7a9d7d3acdae3ff00f5c"
+    }
+  ],
+  "ipas": [
+    {
+      "run": 52825372184,
+      "artifact": "exa-ipa",
+      "name": "exa-0.4.1.ipa",
+      "sha256": "8707346831e2c72dff20b0edb728e3e3272e56fe721a525f4a6e3029b9f44186"
+    }
+  ]
+}
