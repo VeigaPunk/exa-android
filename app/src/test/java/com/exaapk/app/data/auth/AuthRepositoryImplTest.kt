@@ -13,6 +13,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -23,6 +25,7 @@ import mockwebserver3.MockWebServer
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -149,22 +152,47 @@ class AuthRepositoryImplTest {
     fun stateMismatchIsRejected() = runTest {
         val repo = repo()
         val browser = FakeBrowser()
+        val signIn = async { repo.authorize(browser) }
+        val state = browser.opened.await().toHttpUrl().queryParameter("state")
+
+        // Any app or page can open the redirect URI: a wrong or missing state leaves the real request alone.
+        repo.handleRedirect(redirect("code=stolen&state=forged"))
+        repo.handleRedirect(redirect("error=access_denied&state=forged"))
+        repo.handleRedirect(redirect("code=stolen"))
+        runCurrent()
+
+        assertFalse(signIn.isCompleted)
+        assertTrue(exa.requestsTo("/oauth/token").isEmpty())
+        assertEquals(AuthState.SignedOut, repo.state.value)
+        assertEquals(RedirectState.Idle, repo.redirectState.value)
+        assertEquals(state, store.record.pending?.state)
+
+        // The real redirect still completes the sign-in it belongs to.
+        repo.handleRedirect(redirect("code=code-1&state=$state"))
+        val session = signIn.await()
+        assertEquals(AuthState.SignedIn(session), repo.state.value)
+        assertEquals("code-1", exa.requestsTo("/oauth/token").single().form()["code"])
+        assertNull(store.record.pending)
+    }
+
+    @Test
+    fun wrongStateRedirectKeepsTheReturnWatcherAlive() = runTest {
+        val repo = repo()
+        val browser = FakeBrowser()
         val signIn = async { runCatching { repo.authorize(browser) } }
         val state = browser.opened.await().toHttpUrl().queryParameter("state")
 
-        // Any app or page can open the redirect URI: a wrong state is refused without ending the real request.
         repo.handleRedirect(redirect("code=stolen&state=forged"))
+        browser.returned.complete(Unit)
+        runCurrent()
+        assertFalse(signIn.isCompleted) // still inside the grace period for a real redirect
+
+        advanceTimeBy(AuthRepositoryImpl.RETURN_GRACE_MS + 1)
+        runCurrent()
         val e = signIn.await().exceptionOrNull() as ExaException
-
-        assertTrue(e.message, e.message!!.contains("couldn't be verified"))
-        assertTrue(exa.requestsTo("/oauth/token").isEmpty())
-        assertEquals(AuthState.SignedOut, repo.state.value)
+        assertEquals(ExaException.Kind.CANCELLED, e.kind)
         assertEquals(state, store.record.pending?.state)
-
-        repo.handleRedirect(redirect("code=code-1&state=$state"))
-        assertTrue(repo.state.first { it is AuthState.SignedIn } is AuthState.SignedIn)
-        assertEquals("code-1", exa.requestsTo("/oauth/token").single().form()["code"])
-        assertNull(store.record.pending)
+        assertTrue(exa.requestsTo("/oauth/token").isEmpty())
     }
 
     @Test
@@ -311,9 +339,33 @@ class AuthRepositoryImplTest {
 
         assertEquals(ExaException.Kind.UNAUTHORIZED, e.kind)
         assertEquals(AuthState.SignedOut, repo.state.value)
+        assertEquals(
+            RedirectState.Failed("Your Exa session has expired. Sign in again."),
+            repo.redirectState.value,
+        )
         assertNull(store.record.tokens)
         assertEquals("mcp_test", store.record.client?.clientId)
         assertEquals(ExaException.Kind.UNAUTHORIZED, failure { repo.credential() }.kind)
+        assertEquals(
+            RedirectState.Failed("Your Exa session has expired. Sign in again."),
+            repo.redirectState.value,
+        )
+    }
+
+    @Test
+    fun missingRefreshTokenSignsOutWithExpiryMessage() = runTest {
+        store.record = signedIn(expiresAt = now - 1).let { record ->
+            record.copy(tokens = record.tokens!!.copy(refreshToken = null))
+        }
+        val repo = repo()
+
+        val e = failure { repo.credential() }
+
+        assertEquals(ExaException.Kind.UNAUTHORIZED, e.kind)
+        assertEquals("Your Exa session has expired. Sign in again.", e.message)
+        assertEquals(AuthState.SignedOut, repo.state.value)
+        assertEquals(RedirectState.Failed("Your Exa session has expired. Sign in again."), repo.redirectState.value)
+        assertNull(store.record.tokens)
     }
 
     @Test
@@ -358,8 +410,24 @@ class AuthRepositoryImplTest {
             exa.requestsTo("/oauth/revoke").single().form(),
         )
         assertEquals(AuthState.SignedOut, repo.state.value)
+        assertEquals(RedirectState.Idle, repo.redirectState.value)
         assertEquals(AuthRecord(client = RegisteredClient("mcp_test", "${exa.issuer}/oauth/register")), store.record)
         assertEquals(ExaException.Kind.UNAUTHORIZED, failure { repo.credential() }.kind)
+    }
+
+    @Test
+    fun signOutClearsAnEarlierRedirectFailure() = runTest {
+        val repo = repo()
+        repo.handleRedirect(redirect("error=access_denied"))
+        withTimeout(2_000) { repo.redirectState.first { it is RedirectState.Failed } }
+        repo.signInWithApiKey("exa-key-0123456789abcdef")
+        assertTrue(repo.state.value is AuthState.SignedIn)
+        assertTrue(repo.redirectState.value is RedirectState.Failed)
+
+        repo.signOut()
+
+        assertEquals(AuthState.SignedOut, repo.state.value)
+        assertEquals(RedirectState.Idle, repo.redirectState.value)
     }
 
     @Test

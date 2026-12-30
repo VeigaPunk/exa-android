@@ -132,7 +132,7 @@ public final class ExaApiBackend: SearchBackend, Sendable {
             let sources = citations.compactMap(citationSource)
             emit(.sources(sources))
             if !seenText && !sources.isEmpty {
-                emit(.status("Reading \(sources.count) sources"))
+                emit(.status(sources.count == 1 ? "Reading 1 source" : "Reading \(sources.count) sources"))
             }
         }
         return seenText
@@ -434,7 +434,10 @@ public final class ExaApiBackend: SearchBackend, Sendable {
         return String(out)
     }
 
-    private static let unauthorizedFailure = SearchError(.unauthorized, "Your Exa API key was rejected. Check it in Settings.")
+    private static let unauthorizedFailure = SearchError(
+        .unauthorized,
+        "Your Exa API key was rejected. Sign out in Settings, then sign in again with a new key (from dashboard.exa.ai/api-keys)."
+    )
     private static let networkFailure = SearchError(.network, "Could not reach Exa. Check your connection and try again.")
 
     private static let answerPath = "/answer"

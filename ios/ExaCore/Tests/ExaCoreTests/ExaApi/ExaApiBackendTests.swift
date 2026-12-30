@@ -86,7 +86,7 @@ final class ExaApiBackendTests: XCTestCase {
         let transport = FakeTransport(responses: [sse(dataLines(citationsChunk(citationExa)))])
         let (events, failure) = await run(backend(transport).ask(askRequest()))
         XCTAssertEqual(events.count, 3)
-        XCTAssertEqual(events[2], .status("Reading 1 sources"))
+        XCTAssertEqual(events[2], .status("Reading 1 source"))
         XCTAssertEqual(failure, SearchError(.server, "Exa didn't return an answer. Try again."))
         XCTAssertEqual(transport.requests.count, 1)
     }
@@ -103,7 +103,7 @@ final class ExaApiBackendTests: XCTestCase {
 
     func testInStreamErrorCodesMapToKinds() async throws {
         let cases: [(String, SearchError)] = [
-            (#"{"code":401,"message":"Bad key"}"#, SearchError(.unauthorized, "Your Exa API key was rejected. Check it in Settings.")),
+            (#"{"code":401,"message":"Bad key"}"#, SearchError(.unauthorized, unauthorizedMessage)),
             (#"{"code":402}"#, SearchError(.outOfCredits, "Your Exa account is out of credits. Add credits and try again.")),
             (#"{"code":500,"message":"Upstream model failed..."}"#, SearchError(.server, "Exa couldn't finish this answer: Upstream model failed.")),
             (#"{"code":503}"#, SearchError(.server, "Exa had a server error. Try again in a moment.")),
@@ -164,7 +164,7 @@ final class ExaApiBackendTests: XCTestCase {
         let transport = FakeTransport(responses: [httpError(401, invalidKeyBody)])
         let (events, failure) = await run(backend(transport, credentials).ask(askRequest()))
         XCTAssertEqual(events, [searching])
-        XCTAssertEqual(failure, SearchError(.unauthorized, "Your Exa API key was rejected. Check it in Settings."))
+        XCTAssertEqual(failure, SearchError(.unauthorized, unauthorizedMessage))
         XCTAssertEqual(credentials.rejectedCalls, [.apiKey(provider: .exa, key: "test-key")])
         XCTAssertEqual(transport.requests.count, 1)
     }
@@ -409,6 +409,7 @@ final class ExaApiBackendTests: XCTestCase {
     }
 
     private let invalidKeyBody = #"{"requestId":"r","error":"Invalid API key","tag":"INVALID_API_KEY"}"#
+    private let unauthorizedMessage = "Your Exa API key was rejected. Sign out in Settings, then sign in again with a new key (from dashboard.exa.ai/api-keys)."
     private let citationExa = #"{"title":"Exa","url":"https://exa.ai","text":"A search engine for AI."}"#
 
     private func textChunk(_ text: String) -> String {

@@ -167,7 +167,10 @@ class ApiExaBackendTest {
             assertEquals(AnswerEvent.Status("Searching the web"), awaitItem())
             val failure = awaitError() as ExaException
             assertEquals(ExaException.Kind.UNAUTHORIZED, failure.kind)
-            assertEquals("Your Exa API key was rejected. Check it in Settings.", failure.message)
+            assertEquals(
+                "Your Exa API key was rejected. Sign out in Settings, then sign in again with a new key (from dashboard.exa.ai/api-keys).",
+                failure.message,
+            )
         }
 
         assertEquals(listOf(false, true), auth.calls)
@@ -407,7 +410,7 @@ class ApiExaBackendTest {
         backend().ask(askRequest()).test {
             assertEquals(AnswerEvent.Status("Searching the web"), awaitItem())
             awaitItem() as AnswerEvent.Sources
-            assertEquals(AnswerEvent.Status("Reading 1 sources"), awaitItem())
+            assertEquals(AnswerEvent.Status("Reading 1 source"), awaitItem())
             val failure = awaitError() as ExaException
             assertEquals(ExaException.Kind.SERVER, failure.kind)
             assertEquals("Exa didn't return an answer. Try again.", failure.message)

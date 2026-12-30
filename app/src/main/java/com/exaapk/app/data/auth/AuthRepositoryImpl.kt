@@ -14,6 +14,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -71,6 +72,7 @@ class AuthRepositoryImpl internal constructor(
     private val writeLock = Mutex()
     private val refreshLock = Mutex()
     private val redirectLock = Mutex()
+    private val sessionEndLock = Mutex()
 
     /** In-memory copy of the stored record; replaced only under [writeLock] after a successful save. */
     @Volatile private var record = AuthRecord()
@@ -155,15 +157,20 @@ class AuthRepositoryImpl internal constructor(
 
     /**
      * Receives `com.exaapk.app:/oauth2redirect?…` from [OAuthRedirectActivity]. Marks the waiting
-     * attempt as answered at once (so returning to the app is not read as a cancel), then finishes
-     * the token exchange in the app scope, which also works when no caller is waiting any more.
+     * attempt as answered at once for its own state (so returning to the app is not read as a
+     * cancel) and ignores a mismatched or missing state, then finishes the token exchange in the
+     * app scope, which also works when no caller is waiting any more.
      */
     internal fun handleRedirect(uri: String?) {
         val params = RedirectParams.parse(uri) ?: return
-        val waiting = attempt.get()?.takeUnless { it.result.isCompleted }
-        waiting?.redirected?.complete(Unit)
-        if (waiting == null) _redirect.value = RedirectState.InProgress
-        scope.launch {
+        // Undispatched so a matching redirect completes `redirected` before OAuthRedirectActivity
+        // returns to the app; `restored.join()` only suspends during the initial record load.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            restored.join()
+            val waiting = attempt.get()?.takeUnless { it.result.isCompleted }
+            if (waiting != null && (params.state == null || params.state != record.pending?.state)) return@launch
+            waiting?.redirected?.complete(Unit)
+            if (waiting == null) _redirect.value = RedirectState.InProgress
             val outcome = try {
                 Result.success(redirectLock.withLock { completeAuthorization(params) })
             } catch (e: CancellationException) {
@@ -187,11 +194,14 @@ class AuthRepositoryImpl internal constructor(
     }
 
     override suspend fun signOut() {
-        restored.join()
-        val tokens = record.tokens
-        update { AuthRecord(client = it.client) }
-        _redirect.value = RedirectState.Idle
-        _state.value = AuthState.SignedOut
+        val tokens = sessionEndLock.withLock {
+            restored.join()
+            val tokens = record.tokens
+            update { AuthRecord(client = it.client) }
+            _redirect.value = RedirectState.Idle
+            _state.value = AuthState.SignedOut
+            tokens
+        }
         scope.launch {
             val endpoint = tokens?.revocationEndpoint ?: return@launch
             val (token, hint) = tokens.refreshToken?.let { it to "refresh_token" } ?: (tokens.accessToken to "access_token")
@@ -320,16 +330,23 @@ class AuthRepositoryImpl internal constructor(
 
     /** Drops the OAuth session if it is still the one that failed to refresh. */
     private suspend fun endSession(failed: StoredTokens, clearClient: Boolean) {
-        var ended = false
-        update { current ->
-            if (current.tokens?.refreshToken != failed.refreshToken) {
-                current
-            } else {
-                ended = true
-                AuthRecord(client = current.client.takeUnless { clearClient })
+        sessionEndLock.withLock {
+            var ended = false
+            update { current ->
+                if (current.tokens == null || current.tokens?.refreshToken != failed.refreshToken) {
+                    current
+                } else {
+                    ended = true
+                    AuthRecord(client = current.client.takeUnless { clearClient })
+                }
+            }
+            if (ended) {
+                _redirect.value = RedirectState.Failed(
+                    sessionExpired().message ?: "Your Exa session has expired. Sign in again.",
+                )
+                _state.value = AuthState.SignedOut
             }
         }
-        if (ended) _state.value = AuthState.SignedOut
     }
 
     /** Persists `transform(record)` and then publishes it in memory; the save itself is not cancellable. */
@@ -376,7 +393,7 @@ class AuthRepositoryImpl internal constructor(
         ExaException(ExaException.Kind.UNAUTHORIZED, "Your Exa session has expired. Sign in again.")
 
     private class Attempt {
-        /** Completed as soon as any redirect arrives for this attempt. */
+        /** Completed as soon as a redirect for this attempt's state arrives. */
         val redirected = CompletableDeferred<Unit>()
         val result = CompletableDeferred<Session.ExaAccount>()
     }

@@ -2,7 +2,6 @@ package com.exaapk.app.data.auth
 
 import android.app.Activity
 import android.app.Application
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -97,7 +96,7 @@ internal class CustomTabsBrowserSession(activity: Activity) : BrowserSession {
 internal fun openInBrowser(context: Context, url: String): Boolean {
     val uri = url.toUri()
     val newTask = context !is Activity
-    val provider = customTabsProvider(context)
+    val provider = runCatching { customTabsProvider(context) }.getOrNull()
     if (provider != null) {
         val tab = CustomTabsIntent.Builder()
             .setShowTitle(true)
@@ -108,8 +107,8 @@ internal fun openInBrowser(context: Context, url: String): Boolean {
         try {
             tab.launchUrl(context, uri)
             return true
-        } catch (_: ActivityNotFoundException) {
-            // Provider vanished between the query and the launch; fall through to a plain browser.
+        } catch (_: RuntimeException) {
+            // Provider vanished or refused the intent (e.g. SecurityException); try a plain browser.
         }
     }
     val view = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
@@ -117,7 +116,7 @@ internal fun openInBrowser(context: Context, url: String): Boolean {
     return try {
         context.startActivity(view)
         true
-    } catch (_: ActivityNotFoundException) {
+    } catch (_: RuntimeException) {
         false
     }
 }

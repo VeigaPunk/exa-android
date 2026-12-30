@@ -410,12 +410,12 @@ private fun PillButton(
             enabled = enabled,
             modifier = modifier,
             shape = CircleShape,
-            border = BorderStroke(1.dp, colors.borderStrong),
+            border = BorderStroke(1.dp, if (enabled) colors.borderStrong else colors.border),
             colors = ButtonDefaults.outlinedButtonColors(
                 containerColor = colors.surfaceRaised,
                 contentColor = colors.textPrimary,
                 disabledContainerColor = colors.surfaceRaised,
-                disabledContentColor = colors.textMuted,
+                disabledContentColor = colors.textMuted.copy(alpha = 0.55f),
             ),
         ) { content() }
     }

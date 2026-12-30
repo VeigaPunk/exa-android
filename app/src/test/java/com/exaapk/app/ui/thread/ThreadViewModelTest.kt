@@ -9,6 +9,7 @@ import com.exaapk.app.ui.home.AskCall
 import com.exaapk.app.ui.home.FakeEngine
 import com.exaapk.app.ui.home.FakeThreads
 import com.exaapk.app.ui.home.MainDispatcherRule
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -16,6 +17,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
@@ -81,6 +84,63 @@ class ThreadViewModelTest {
 
         mainScheduler.advanceUntilIdle()
         assertEquals("And in Porto?", vm.draft)
+    }
+
+    @Test
+    fun rapidRelatedAsksBeforeTheFirstTurnStreamsOnlyStartOne() = runTest {
+        val release = CompletableDeferred<String>()
+        val engine = FakeEngine { release.await() }
+        val vm = ThreadViewModel("thread-1", FakeThreads(), engine, this)
+
+        vm.ask("First related?", SearchMode.SEARCH, Focus.WEB)
+        vm.ask("Second related?", SearchMode.SEARCH, Focus.WEB)
+        runCurrent()
+
+        assertEquals(listOf("First related?"), engine.asks.map { it.query })
+
+        release.complete("thread-1")
+        advanceUntilIdle()
+        vm.ask("Second related?", SearchMode.SEARCH, Focus.WEB)
+        runCurrent()
+
+        assertEquals(listOf("First related?", "Second related?"), engine.asks.map { it.query })
+    }
+
+    @Test
+    fun failedRelatedAskClearsTheInFlightGuardAndCanBeAskedAgain() = runTest {
+        var fail = true
+        val engine = FakeEngine {
+            if (fail) throw ExaException(ExaException.Kind.NETWORK, "Offline")
+            "thread-1"
+        }
+        val vm = ThreadViewModel("thread-1", FakeThreads(), engine, this)
+
+        vm.messages.test {
+            vm.ask("First related?", SearchMode.SEARCH, Focus.WEB)
+            assertEquals("Offline", awaitItem())
+        }
+        assertEquals("First related?", vm.draft)
+
+        fail = false
+        vm.ask("Next related?", SearchMode.SEARCH, Focus.WEB)
+        advanceUntilIdle()
+        assertEquals(listOf("First related?", "Next related?"), engine.asks.map { it.query })
+    }
+
+    @Test
+    fun submitDraftWhileAnotherAskIsStartingKeepsTheTypedDraft() = runTest {
+        val release = CompletableDeferred<String>()
+        val engine = FakeEngine { release.await() }
+        val vm = ThreadViewModel("thread-1", FakeThreads(), engine, this)
+        vm.ask("Related", SearchMode.SEARCH, Focus.WEB)
+        vm.onDraftChange("Typed follow-up")
+
+        vm.submitDraft(SearchMode.SEARCH, Focus.WEB)
+        assertEquals("Typed follow-up", vm.draft)
+
+        release.complete("thread-1")
+        advanceUntilIdle()
+        assertEquals(listOf("Related"), engine.asks.map { it.query })
     }
 
     @Test
