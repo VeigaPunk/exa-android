@@ -475,10 +475,10 @@ private fun LazyItemScope.PageRowContent(
         RowKind.ERROR -> ErrorNotice(
             message = turn.error ?: "Something went wrong while answering.",
             modifier = modifier.padding(horizontal = PageMargin).padding(top = 16.dp),
-            actionLabel = "Retry".takeUnless { busy },
+            actionLabel = "Retry".takeUnless { busy || !row.lastTurn },
             onAction = { callbacks.onRetry(turn.id) },
         )
-        RowKind.STOPPED -> StoppedNote(onRetry = { callbacks.onRetry(turn.id) }, canRetry = !busy, modifier = modifier)
+        RowKind.STOPPED -> StoppedNote(onRetry = { callbacks.onRetry(turn.id) }, canRetry = !busy && row.lastTurn, modifier = modifier)
         RowKind.ACTIONS -> TurnActions(
             mode = turn.mode,
             canRewrite = !busy,

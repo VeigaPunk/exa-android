@@ -157,7 +157,7 @@ class ApiExaBackend(
             val sources = citations.mapNotNull { citationSource(it) }
             send(AnswerEvent.Sources(sources))
             if (!seenText && sources.isNotEmpty()) {
-                send(AnswerEvent.Status("Reading ${sources.size} sources"))
+                send(AnswerEvent.Status(if (sources.size == 1) "Reading 1 source" else "Reading ${sources.size} sources"))
             }
         }
         return seenText
@@ -470,7 +470,7 @@ class ApiExaBackend(
 
     private fun unauthorizedFailure() = ExaException(
         ExaException.Kind.UNAUTHORIZED,
-        "Your Exa API key was rejected. Check it in Settings.",
+        "Your Exa API key was rejected. Sign out in Settings, then sign in again with a new key (from dashboard.exa.ai/api-keys).",
     )
 
     private fun networkFailure(cause: IOException) = ExaException(

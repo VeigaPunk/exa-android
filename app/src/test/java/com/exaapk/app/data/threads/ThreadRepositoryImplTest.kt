@@ -138,6 +138,35 @@ class ThreadRepositoryImplTest {
     }
 
     @Test
+    fun `a non-io load failure does not wedge the store or overwrite the file`() = runTest {
+        val saved = thread("saved", 1, turn("s"))
+        repository().upsert(saved)
+        advanceUntilIdle()
+        val original = file.readBytes()
+        var failing = true
+        val repo = repository { if (failing) throw StackOverflowError("Injected decode failure") else it.readText() }
+        val added = thread("added", 2, turn("a"))
+
+        advanceUntilIdle()
+        assertTrue(repo.loaded.value)
+        // Both the initial load and the retries from awaitWritable survive the non-I/O failure.
+        repo.upsert(added)
+        repo.flush()
+        advanceUntilIdle()
+
+        assertEquals(listOf(added), repo.threads.value)
+        assertEquals(listOf(file), folder.root.listFiles()!!.toList())
+        assertArrayEquals(original, file.readBytes())
+
+        failing = false
+        repo.upsert(added)
+        advanceUntilIdle()
+        val reopened = repository()
+        advanceUntilIdle()
+        assertEquals(listOf(added, saved), reopened.threads.value)
+    }
+
+    @Test
     fun `a turn that was streaming when the app died comes back stopped`() = runTest {
         val first = repository()
         first.upsert(thread("a", 100, turn("a1"), turn("a2", TurnStatus.STREAMING, answer = "Half")))

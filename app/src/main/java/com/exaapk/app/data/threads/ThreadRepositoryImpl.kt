@@ -12,6 +12,7 @@ import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -99,9 +100,13 @@ class ThreadRepositoryImpl internal constructor(
                 fileLock.withLock { load() }
             } catch (e: IOException) {
                 Log.w(TAG, "Could not load threads; retaining the original store", e)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.w(TAG, "Unexpected failure loading threads; keeping store unread", e)
             }
             loadAttempted.complete(Unit)
-            // The initial attempt has settled even if an I/O error left writes blocked.
+            // The initial attempt has settled even if a load failure left writes blocked.
             read.value = true
             var failures = 0
             while (true) {
@@ -160,6 +165,10 @@ class ThreadRepositoryImpl internal constructor(
                         load()
                     } catch (e: IOException) {
                         Log.w(TAG, "Thread store still unreadable; keeping changes in memory", e)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        Log.w(TAG, "Unexpected failure loading threads; keeping store unread", e)
                     }
                 }
             }

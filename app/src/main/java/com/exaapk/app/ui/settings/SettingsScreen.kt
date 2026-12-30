@@ -133,11 +133,27 @@ internal class SettingsViewModel(
         private set
 
     fun setTheme(theme: ThemeMode) {
-        viewModelScope.launch { settingsRepo.update { it.copy(theme = theme) } }
+        viewModelScope.launch {
+            try {
+                settingsRepo.update { it.copy(theme = theme) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notice = "Couldn't save settings. Try again."
+            }
+        }
     }
 
     fun setDefaultMode(mode: SearchMode) {
-        viewModelScope.launch { settingsRepo.update { it.copy(defaultMode = mode) } }
+        viewModelScope.launch {
+            try {
+                settingsRepo.update { it.copy(defaultMode = mode) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notice = "Couldn't save settings. Try again."
+            }
+        }
     }
 
     /** One-shot message for the snackbar; cleared once shown. */

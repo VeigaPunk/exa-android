@@ -1,6 +1,5 @@
 package com.exaapk.app.ui.library
 
-import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -82,8 +81,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.exaapk.app.AppContainer
 import com.exaapk.app.core.AuthState
@@ -95,15 +96,20 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
-fun LibraryScreen(container: AppContainer, onOpenThread: (String) -> Unit, onOpenSettings: () -> Unit) {
-    val viewModel = viewModel {
+fun LibraryScreen(
+    container: AppContainer,
+    onOpenThread: (String) -> Unit,
+    onOpenSettings: () -> Unit,
+    // The tab shell: a tab's own entry is dropped on every switch, which would decide a delete that can still be undone.
+    owner: ViewModelStoreOwner = checkNotNull(LocalViewModelStoreOwner.current),
+) {
+    val viewModel = viewModel(viewModelStoreOwner = owner) {
         LibraryViewModel(container.threads, container.engine, savedState = createSavedStateHandle())
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val pendingDeletes by viewModel.pendingDeletes.collectAsStateWithLifecycle()
     val auth by container.auth.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    val activity = LocalActivity.current
 
     // Keeps "5m ago" and the day groups current while the tab is shown.
     LaunchedEffect(viewModel) {
@@ -113,8 +119,8 @@ fun LibraryScreen(container: AppContainer, onOpenThread: (String) -> Unit, onOpe
         }
     }
 
-    // One Undo offer at a time, oldest delete first. A rotation cancels the offer without deciding:
-    // the delete stays pending in the ViewModel and the recreated screen offers Undo again.
+    // One Undo offer at a time, oldest delete first. Leaving the screen (rotation, another tab)
+    // cancels the offer without deciding: the delete stays pending and is offered again on return.
     pendingDeletes.firstOrNull()?.let { id ->
         LaunchedEffect(id) {
             var result: SnackbarResult? = null
@@ -125,9 +131,10 @@ fun LibraryScreen(container: AppContainer, onOpenThread: (String) -> Unit, onOpe
                     duration = SnackbarDuration.Short,
                 )
             } finally {
-                when {
-                    result == SnackbarResult.ActionPerformed -> viewModel.undoDelete(id)
-                    result != null || activity?.isChangingConfigurations != true -> viewModel.forgetDeleted(id)
+                if (result == SnackbarResult.ActionPerformed) {
+                    viewModel.undoDelete(id)
+                } else if (result != null) {
+                    viewModel.forgetDeleted(id)
                 }
             }
         }

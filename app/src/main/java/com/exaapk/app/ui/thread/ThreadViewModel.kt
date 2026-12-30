@@ -12,6 +12,7 @@ import com.exaapk.app.core.SearchMode
 import com.exaapk.app.core.SearchThread
 import com.exaapk.app.core.ThreadEngine
 import com.exaapk.app.core.ThreadRepository
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +54,9 @@ internal class ThreadViewModel(
         .map { if (it == null) ThreadLoad.Missing else ThreadLoad.Loaded(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThreadLoad.Loading)
 
+    /** True from tapping until engine.ask returns, before a STREAMING turn makes the screen busy. */
+    private val submitting = AtomicBoolean(false)
+
     private val messageChannel = Channel<String>(Channel.BUFFERED)
 
     /** One-off messages for the snackbar (failures that have no place in the thread itself). */
@@ -66,16 +70,20 @@ internal class ThreadViewModel(
     /** Sends the field's text. The field clears right away and gets the text back if the ask fails. */
     fun submitDraft(mode: SearchMode, focus: Focus) {
         val question = draft
-        if (question.isBlank()) return
+        if (question.isBlank() || submitting.get()) return
         onDraftChange("")
         ask(question, mode, focus)
     }
 
     /** Asks [query] in this thread; if it cannot start, it comes back to an empty field. */
     fun ask(query: String, mode: SearchMode, focus: Focus) {
-        if (query.isBlank()) return
+        if (query.isBlank() || !submitting.compareAndSet(false, true)) return
         launchReporting(onFailure = { if (draft.isBlank()) onDraftChange(query.trim()) }) {
-            engine.ask(threadId, query, mode, focus)
+            try {
+                engine.ask(threadId, query, mode, focus)
+            } finally {
+                submitting.set(false)
+            }
         }
     }
 

@@ -209,6 +209,7 @@ private fun TabShell(
     onOpenSettings: () -> Unit,
 ) {
     val tabs = rememberNavController()
+    val shell = checkNotNull(LocalViewModelStoreOwner.current)
     LaunchedEffect(tabs) {
         container.sharedQuestion.filterNotNull().collect { if (tabs.currentDestination?.route != Routes.HOME) tabs.openTab(Routes.HOME) }
     }
@@ -226,7 +227,7 @@ private fun TabShell(
         ) {
             composable(Routes.HOME) { HomeScreen(container, onOpenThread = onOpenThread, onOpenSettings = onOpenSettings) }
             composable(Routes.DISCOVER) { DiscoverScreen(container, onOpenThread = onOpenThread, onOpenSettings = onOpenSettings) }
-            composable(Routes.LIBRARY) { LibraryScreen(container, onOpenThread = onOpenThread, onOpenSettings = onOpenSettings) }
+            composable(Routes.LIBRARY) { LibraryScreen(container, onOpenThread = onOpenThread, onOpenSettings = onOpenSettings, owner = shell) }
         }
     }
 }
